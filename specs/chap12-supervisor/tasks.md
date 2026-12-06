@@ -638,3 +638,8 @@
 - 规则（`evaluation/chap12_e10.py`）：只报告。有效性：带错误任务 ≤ 8/150。A、B 与基线配对并报告常规规则“会/不会通过”；所有运行在 112 道可回答题上报告：答对、引用标准文档、标准答案片段覆盖、作答题的 token F1；标准文档运行只看可回答题。
 - 测试：`tests/chap12/test_e10_oracle.py`（2 个）；VM 本地副本 `pytest tests/chap12 -q` → `229 passed`；ruff 通过。用现有结果试算新指标：基线 `tune_real_e9_base` 可回答 112 题中片段覆盖 44、答对 47；E9b 片段覆盖 48、答对 53。
 - 运行器：`.chap12_run/run_e10.cmd`（不提交）。预计费用 $2–5。
+
+### 2026-12-05 运行中止与续跑修订（在续跑之前提交）
+- 11-16 21:26 起的运行停在基线 `e10_base`（Ollama 0.40.16）：做完 52/150 题后中断（电脑休眠/关机），之后未续跑。
+- 12-05 19:47 PT 双击 `run_e10.cmd` 续跑：探测到 Ollama 已自动升级为 0.40.21，运行器按设定中止（“Ollama changed during E10”）。命令输出：`push pending commits` → `Everything up-to-date`；`abort` → `Ollama changed during E10 (0.40.21)`。
+- 处理（同 E9 的先例，不看任何候选结果）：0.40.16 上的 52 题部分基线与 `e10_meta.json` 移到 `.chap12_run/aborted/`（不提交、不使用）；版本固定为 0.40.21，基线 `tune_real_e10_base` 在 0.40.21 上从头重跑，然后 A、B、D、C 按原登记顺序运行。规则、阈值、运行定义都不变。
