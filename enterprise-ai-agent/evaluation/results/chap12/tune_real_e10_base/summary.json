@@ -35,7 +35,7 @@
   "max_sql_statements": 400,
   "max_local_compute": 16
  },
- "git_commit": "2e71eca851e61830dc4f280b2286175069e0d639",
+ "git_commit": "9df5e034e654f8803b788b04e03d5073545e63f3",
  "run_metadata": {
   "started_at": "2026-12-05T19:52:20.4334921-08:00",
   "host": "SZY",
