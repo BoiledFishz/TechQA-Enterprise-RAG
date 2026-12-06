@@ -663,3 +663,11 @@
   - C：直接给本地系统标准文档，可回答题答对 47 → 71、片段覆盖 44 → 60；但仍有 34/112 题拒答（作答 78），说明即使检索完美，选证据 + 判断这一步也会丢掉约三成。检索之外的上限约为 71/112。
   - D 无效，不下结论（9 题出错；有效部分里 GPT 作答更少、拒答更多）。
 - 未执行：A、D 的重做（需要先查清错误原因并另行登记）；确认集（尚未选定候选）。
+
+## 2026-12-06 E10 出错原因诊断（用户：把 A、D 的重做、确认集暂缓、人工核对三项转回来，15:17 PT）
+- 现象：A 25 题、D 9 题、B 8 题报 `dependency_unavailable`；全部在第一个 GPT 结构化调用处失败（A/D/B 都是第 2 次模型调用，3–11 秒），日志里没有重试警告 → 不是超时/429/5xx；trace 只记了类别，没有原因。三个运行出错的题目大多不重叠。
+- 改动（只加诊断，行为不变）：
+  - `agents/chap12/openrouter.py`：调用失败时把原因（HTTP 状态与错误正文前 500 字，或 200 回复的 finish_reason / native_finish_reason / content 类型与开头 / refusal / provider / usage）写进日志；设置 `CHAP12_OPENROUTER_ERRLOG` 时另写一行 JSON。不记录 API key。
+  - `evaluation/chap12_eval.py`：`--task-ids`（只跑指定题，诊断用）。
+  - 测试：`test_openrouter_failures_are_logged_with_their_cause`；VM 本地副本 `pytest tests/chap12 -q` → `230 passed`；ruff 通过。
+- 诊断运行（调参集，不是登记运行，不计入任何结论）：用 A、D 的原配置各重跑其出错题（A 25 题、D 9 题）一遍，写 `results/chap12/e10_diag/`，只读错误日志找原因。运行器 `.chap12_run/run_e10diag.cmd`（不提交）。

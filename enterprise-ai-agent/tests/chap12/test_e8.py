@@ -112,3 +112,26 @@ def test_openrouter_retries_transient_errors_only(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(DependencyUnavailable):
         asyncio.run(m.generate("p", {}))
     assert len(calls) == 1
+
+
+def test_openrouter_failures_are_logged_with_their_cause(
+        monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    log = tmp_path / "err.jsonl"
+    monkeypatch.setenv("CHAP12_OPENROUTER_ERRLOG", str(log))
+
+    def bad_request(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, json={"error": {"message": "schema rejected"}})
+
+    def empty(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"provider": "OpenAI", "choices": [
+            {"message": {"content": None}, "finish_reason": "length"}]})
+
+    for handler in (bad_request, empty):
+        m = OpenRouterModel("openrouter:x/y", api_key="secret-key",
+                            transport=httpx.MockTransport(handler))
+        with pytest.raises(DependencyUnavailable):
+            asyncio.run(m.generate("p", {}))
+    rows = [json.loads(x) for x in log.read_text("utf-8").splitlines()]
+    assert rows[0]["status"] == 400 and "schema rejected" in rows[0]["body"]
+    assert rows[1]["finish_reason"] == "length" and rows[1]["provider"] == "OpenAI"
+    assert "secret-key" not in log.read_text("utf-8")

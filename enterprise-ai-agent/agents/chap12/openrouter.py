@@ -15,6 +15,7 @@ CHAP12_SELECT_FALLBACK, e.g. "openrouter:qwen/qwen-2.5-72b-instruct".
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 from typing import Any
@@ -88,7 +89,39 @@ class OpenRouterModel:
                 delay *= 2.5
         raise RuntimeError("unreachable")
 
+    def _record_failure(self, exc: BaseException, data: dict[str, Any] | None) -> None:
+        """E10b (2026-12-06): diagnostic only, behaviour unchanged. E10 lost 25 tasks to
+        `dependency_unavailable` without any detail; record why a call failed (HTTP status and the
+        start of the error body, or the finish reason / content of a 200 reply) to the log and,
+        when CHAP12_OPENROUTER_ERRLOG names a file, as one JSON line there. Never the API key."""
+        info: dict[str, Any] = {"model": self.model, "exception": type(exc).__name__,
+                                "message": str(exc)[:300]}
+        response = getattr(exc, "response", None)
+        if response is not None:
+            info["status"] = response.status_code
+            info["body"] = response.text[:500]
+        if data is not None:
+            choices = data.get("choices") or [{}]
+            choice = choices[0] if isinstance(choices[0], dict) else {}
+            message = choice.get("message") or {}
+            content = message.get("content")
+            info.update({
+                "finish_reason": choice.get("finish_reason"),
+                "native_finish_reason": choice.get("native_finish_reason"),
+                "content_type": type(content).__name__,
+                "content_head": content[:200] if isinstance(content, str) else None,
+                "refusal": message.get("refusal"),
+                "provider": data.get("provider"),
+                "error": data.get("error"),
+                "usage": data.get("usage")})
+        LOGGER.warning("OpenRouter failure %s", json.dumps(info, ensure_ascii=False))
+        path = os.getenv("CHAP12_OPENROUTER_ERRLOG")
+        if path:
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(info, ensure_ascii=False) + "\n")
+
     async def generate(self, prompt: str, schema: dict[str, Any]) -> str:
+        data: dict[str, Any] | None = None
         try:
             data = await self._post(prompt, schema)
             usage = data.get("usage") or {}
@@ -104,4 +137,5 @@ class OpenRouterModel:
                 raise ValueError("model content must be a string")
             return content.strip().removeprefix("```json").removesuffix("```").strip()
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
+            self._record_failure(exc, data)
             raise DependencyUnavailable(f"OpenRouter generation failed ({self.model})") from exc

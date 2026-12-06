@@ -337,6 +337,9 @@ async def main_async(args: argparse.Namespace) -> None:
              .splitlines()]
     if args.types:
         tasks = [t for t in tasks if t["type"] in set(args.types.split(","))]
+    if args.task_ids:  # E10b diagnostics: replay named tasks only
+        wanted = set(args.task_ids.split(","))
+        tasks = [t for t in tasks if t["task_id"] in wanted]
     if args.limit_per_type:
         seen: Counter[str] = Counter()
         kept = []
@@ -445,6 +448,8 @@ def main() -> None:
     parser.add_argument("--limit-per-type", type=int, default=0)
     parser.add_argument("--systems", default=",".join(SYSTEMS))
     parser.add_argument("--types", default="", help="comma list of task types (default all)")
+    parser.add_argument("--task-ids", default="",
+                        help="comma list of task ids to run (diagnostics; default all)")
     parser.add_argument("--meta", type=Path, default=None,
                         help="JSON with run metadata (model digests, versions)")
     parser.add_argument("--resume", action="store_true")
