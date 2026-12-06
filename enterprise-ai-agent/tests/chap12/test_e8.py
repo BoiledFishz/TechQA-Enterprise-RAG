@@ -135,3 +135,20 @@ def test_openrouter_failures_are_logged_with_their_cause(
     assert rows[0]["status"] == 400 and "schema rejected" in rows[0]["body"]
     assert rows[1]["finish_reason"] == "length" and rows[1]["provider"] == "OpenAI"
     assert "secret-key" not in log.read_text("utf-8")
+
+
+def test_top_level_one_of_is_sent_as_an_object_schema() -> None:
+    from rag.techqa.evidence import selection_schema
+
+    from agents.chap12.openrouter import object_schema
+
+    original = selection_schema("source_ids", ["a", "b"])
+    flat = object_schema(original)
+    assert flat["type"] == "object" and flat["required"] == ["sufficient", "source_ids"]
+    assert flat["properties"]["sufficient"] == {"type": "boolean"}
+    ids = flat["properties"]["source_ids"]
+    assert ids["items"]["enum"] == ["a", "b"] and ids["minItems"] == 0 and ids["maxItems"] == 2
+    assert object_schema(flat) is flat  # already an object: unchanged
+    body = OpenRouterModel("openrouter:x/y", api_key="k").body("p", original)
+    assert body["response_format"]["json_schema"]["schema"]["type"] == "object"
+    assert "oneOf" in original  # the caller's schema is not mutated

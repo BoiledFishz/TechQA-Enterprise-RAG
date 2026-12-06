@@ -671,3 +671,11 @@
   - `evaluation/chap12_eval.py`：`--task-ids`（只跑指定题，诊断用）。
   - 测试：`test_openrouter_failures_are_logged_with_their_cause`；VM 本地副本 `pytest tests/chap12 -q` → `230 passed`；ruff 通过。
 - 诊断运行（调参集，不是登记运行，不计入任何结论）：用 A、D 的原配置各重跑其出错题（A 25 题、D 9 题）一遍，写 `results/chap12/e10_diag/`，只读错误日志找原因。运行器 `.chap12_run/run_e10diag.cmd`（不提交）。
+- 诊断运行结果（12-06 15:43–15:50 PT，提交 `04025ad`；OpenRouter 累计 $2.03 → 开跑前）：A 的 25 题重跑出错 2 题、D 的 9 题重跑出错 2 题，4 次失败全部是 **HTTP 400 invalid_json_schema，provider = Azure**：“schema must be a JSON Schema of type: object, got type: None”。原因：Project 1 的 `rag.techqa.evidence.selection_schema` 顶层是 `oneOf`（没有 `type`）；OpenRouter 把 gpt-5.6-luna 路由到 Azure 时被拒，路由到其他提供方时能通过，所以每次出错的题不同。B 的 8 个错误是同一个调用（选证据）。（运行器里 `Diag` 的参数名与 `Step` 的 `$name` 冲突，输出目录名成了 `e10_diag/diag online`、`diag oracle_gpt`，不影响内容。）
+
+## 2026-12-06 E10b：修复 schema 后重跑托管运行（事先登记，在运行之前提交）
+- 修复（不改 Project 1）：`agents/chap12/openrouter.object_schema`：只在发给 OpenRouter 的请求里，把顶层 `oneOf`/`anyOf`（各分支都是 object）合并成一个 object schema（属性取并集、去掉 `const`、数组上下界放宽，required 取各分支共同字段）；返回内容仍按原来的 `PassageSelection` 与“sufficient / 来源一致”检查校验。顶层已有 `type` 的 schema 原样发送。本地模型（采用配置）不受影响。
+- 运行（调参集 150 题，环境与 E10 相同：`CHAP12_EXPLAIN_REFUSAL=1`、重试 2 次 / 120 秒、时限 600 秒、Ollama 0.40.21；版本不同则中止先问）：`tune_real_e10b_online`（= A）、`tune_real_e10b_gptsel`（= B）、`tune_real_e10b_oracle_gpt`（= D）；每个运行把 OpenRouter 失败原因写到 `<run>/openrouter_errors.jsonl`。
+- 规则（`evaluation/chap12_e10b.py`）：与 E10 完全相同——带错误任务 ≤ 8/150 才可解读；只报告；online、gptsel 报告与 `tune_real_e10_base` 的配对结果与常规规则“会/不会通过”；所有运行报告可回答题的答对、引用标准文档、标准答案片段覆盖、作答、作答题 token F1。E10 已记录的结果不替换（B 在 E10 中有效，E10b 的 B 只作补充）。
+- 测试：`test_top_level_one_of_is_sent_as_an_object_schema`；VM 本地副本 `pytest tests/chap12 -q` → `231 passed`；ruff 通过。
+- 运行器：`.chap12_run/run_e10b.cmd`（不提交）。预计费用 $2–4（E10 三个托管运行实际约 $0.7）。

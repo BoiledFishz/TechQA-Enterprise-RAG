@@ -34,6 +34,38 @@ def is_openrouter(name: str) -> bool:
     return name.startswith(PREFIX)
 
 
+def object_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """E10b (2026-12-06): OpenAI-family providers on OpenRouter (e.g. Azure) reject a
+    response_format schema whose top level is not `type: object` (HTTP 400
+    invalid_json_schema). Project 1's `selection_schema` is a top-level `oneOf` of object
+    branches, so E10 lost every selection call that OpenRouter routed to such a provider.
+    Merge the branches into one object schema: the union of their properties (each property
+    keeps its type and enum; `const` is dropped and array bounds are widened), required = the
+    fields all branches require. The caller still validates the reply exactly as before (e.g.
+    PassageSelection and the sufficient/ID consistency check), so only the request changes.
+    Schemas that already have a top-level type are returned unchanged."""
+    branches = schema.get("oneOf") or schema.get("anyOf")
+    if "type" in schema or not branches or not all(
+            isinstance(b, dict) and b.get("type") == "object" for b in branches):
+        return schema
+    properties: dict[str, Any] = {}
+    for branch in branches:
+        for name, spec in (branch.get("properties") or {}).items():
+            spec = {k: v for k, v in spec.items() if k != "const"}
+            if name in properties and spec.get("type") == "array":
+                old = properties[name]
+                spec["minItems"] = min(old.get("minItems", 0), spec.get("minItems", 0))
+                spec["maxItems"] = max(old.get("maxItems", 0), spec.get("maxItems", 0))
+            properties.setdefault(name, spec)
+            if spec.get("type") == "array":
+                properties[name].update({k: spec[k] for k in ("minItems", "maxItems")
+                                         if k in spec})
+    required = [name for name in (branches[0].get("required") or [])
+                if all(name in (b.get("required") or []) for b in branches)]
+    return {"type": "object", "additionalProperties": False,
+            "properties": properties, "required": required}
+
+
 class OpenRouterModel:
     def __init__(self, name: str, timeout: float | None = None,
                  transport: httpx.AsyncBaseTransport | None = None,
@@ -53,7 +85,7 @@ class OpenRouterModel:
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
             "response_format": {"type": "json_schema", "json_schema": {
-                "name": "answer", "strict": False, "schema": schema}},
+                "name": "answer", "strict": False, "schema": object_schema(schema)}},
             "provider": {"require_parameters": True},
         }
         if not self.model.startswith("openai/gpt-5"):
