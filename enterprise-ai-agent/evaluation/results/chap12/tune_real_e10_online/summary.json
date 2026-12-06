@@ -1,0 +1,433 @@
+{
+ "split": "tune",
+ "profile": "ollama",
+ "model": "openrouter:openai/gpt-5.6-luna",
+ "reranker": {
+  "p1_single": "nomic",
+  "single/multi": "nomic"
+ },
+ "gap_gate_env": null,
+ "repeats": 1,
+ "limit_per_type": 0,
+ "types": "explain,explain_and_data",
+ "critic": "off",
+ "env": {
+  "CHAP12_RERANKER": "nomic",
+  "CHAP12_RERANK_PRIOR": null,
+  "CHAP12_CANDIDATE_K": null,
+  "CHAP12_SELECTOR_MODEL": "openrouter:openai/gpt-5.6-luna",
+  "CHAP12_JUDGE_MODEL": "openrouter:openai/gpt-5.6-luna",
+  "CHAP12_SELECT_FALLBACK": null,
+  "CHAP12_EVIDENCE_ORDER": null,
+  "CHAP12_JUDGE_PROMPT": null,
+  "CHAP12_EXPLAIN_REFUSAL": "1",
+  "CHAP12_DEADLINE_SECONDS": "600",
+  "CHAP12_OPENROUTER_RETRIES": "2",
+  "CHAP12_OPENROUTER_TIMEOUT": "120",
+  "CHAP12_ORACLE": null
+ },
+ "budget": {
+  "deadline_seconds": 600.0,
+  "max_llm_calls": 8,
+  "max_embedding_calls": 4,
+  "max_db_queries": 4,
+  "max_tool_calls": 4,
+  "max_sql_statements": 400,
+  "max_local_compute": 16
+ },
+ "git_commit": "0e7d9a00bc01a0b560edaeb8f1b8012945669935",
+ "run_metadata": {
+  "started_at": "2026-12-05T19:52:20.4334921-08:00",
+  "host": "SZY",
+  "git_commit": "2e71eca851e61830dc4f280b2286175069e0d639",
+  "python": "Python 3.12.10",
+  "ollama_version": "0.40.21",
+  "models": [
+   "gemma3:1b=97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c",
+   "phi4-mini:latest=78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753",
+   "qwen2.5:14b=7cdf5a0187d5c58cc5d369b255592f7841d1c4696d45a8c8a9489440385b22f6",
+   "qwen2.5:7b=845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+   "qwen2.5:3b=357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+   "all-minilm:22m=1b226e2802dbb772b5fc32a58f103ca1804ef7501331012de126ab22f67475ef",
+   "nomic-embed-text:latest=0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+   "llama3.2:3b=a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72"
+  ]
+ },
+ "tasks_file_sha256": "c06f415d495dc4537428dd68f9caee4a93d3d566cfb87bbc64fed03db529692e",
+ "ci_method": "task-level percentile bootstrap (2000 draws) of per-task means over repeats",
+ "system_order": "rotated per task and repeat (cache warm-up is not system-specific)",
+ "systems": {
+  "multi": {
+   "explain": {
+    "records": 75,
+    "tasks": 75,
+    "status_counts": {
+     "completed": 43,
+     "failed": 14,
+     "no_data": 18
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 75,
+     "mean": 0.5733,
+     "ci95": [
+      0.4533,
+      0.68
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 75,
+     "mean": 0.4667,
+     "ci95": [
+      0.36,
+      0.5867
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 75,
+     "mean": 0.1867,
+     "ci95": [
+      0.1067,
+      0.28
+     ]
+    },
+    "latency_ms": {
+     "mean": 10708.5,
+     "p50": 9546.0,
+     "p95": 17203.0
+    },
+    "llm_calls_mean": 3.24,
+    "embedding_calls_mean": 0.84,
+    "embedding_cache_hits_mean": 29.1333,
+    "sql_mean": 39.2,
+    "local_mean": 1.0,
+    "db_queries_mean": 0.0,
+    "prompt_tokens_mean": 5030.4933,
+    "completion_tokens_mean": 598.6133,
+    "rag_correct": {
+     "n_tasks": 75,
+     "mean": 0.4667,
+     "ci95": [
+      0.36,
+      0.5867
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 56,
+     "mean": 0.625,
+     "ci95": [
+      0.5,
+      0.75
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 19,
+     "mean": 0.5789,
+     "ci95": [
+      0.3684,
+      0.7895
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.6019,
+     "ci95": [
+      0.4784,
+      0.7251
+     ],
+     "y_tasks": 56,
+     "n_tasks": 19
+    },
+    "y_gold_cited": {
+     "n_tasks": 56,
+     "mean": 0.4286,
+     "ci95": [
+      0.3036,
+      0.5536
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 56,
+     "mean": 0.2112,
+     "ci95": [
+      0.1461,
+      0.279
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.3929,
+     "R@3": 0.5179,
+     "R@5": 0.5893,
+     "R@8": 0.5893,
+     "MRR": 0.4646,
+     "observations": 56
+    }
+   },
+   "explain_and_data": {
+    "records": 75,
+    "tasks": 75,
+    "status_counts": {
+     "partial": 36,
+     "completed": 33,
+     "no_data": 4,
+     "failed": 2
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 75,
+     "mean": 0.44,
+     "ci95": [
+      0.32,
+      0.5467
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 75,
+     "mean": 0.36,
+     "ci95": [
+      0.2533,
+      0.4667
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 75,
+     "mean": 0.0267,
+     "ci95": [
+      0.0,
+      0.0667
+     ]
+    },
+    "latency_ms": {
+     "mean": 9236.5,
+     "p50": 8891.0,
+     "p95": 14375.0
+    },
+    "llm_calls_mean": 3.24,
+    "embedding_calls_mean": 0.76,
+    "embedding_cache_hits_mean": 29.36,
+    "sql_mean": 82.6667,
+    "local_mean": 1.0,
+    "db_queries_mean": 1.56,
+    "prompt_tokens_mean": 5184.68,
+    "completion_tokens_mean": 594.6667,
+    "rag_correct": {
+     "n_tasks": 75,
+     "mean": 0.4267,
+     "ci95": [
+      0.3067,
+      0.5333
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 56,
+     "mean": 0.5179,
+     "ci95": [
+      0.3929,
+      0.6429
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 19,
+     "mean": 0.6842,
+     "ci95": [
+      0.4737,
+      0.8947
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.6011,
+     "ci95": [
+      0.4685,
+      0.7157
+     ],
+     "y_tasks": 56,
+     "n_tasks": 19
+    },
+    "y_gold_cited": {
+     "n_tasks": 56,
+     "mean": 0.3393,
+     "ci95": [
+      0.2143,
+      0.4643
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 56,
+     "mean": 0.227,
+     "ci95": [
+      0.1501,
+      0.3107
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.4107,
+     "R@3": 0.4464,
+     "R@5": 0.4643,
+     "R@8": 0.5,
+     "MRR": 0.439,
+     "observations": 56
+    },
+    "data_correct": {
+     "n_tasks": 75,
+     "mean": 0.9467,
+     "ci95": [
+      0.8933,
+      0.9867
+     ]
+    },
+    "data_status_counts": {
+     "completed": 67,
+     "no_data": 8
+    },
+    "replan_rate": 0.04,
+    "product_matches_gold_doc": {
+     "n_tasks": 54,
+     "mean": 0.6667,
+     "ci95": [
+      0.537,
+      0.7963
+     ]
+    },
+    "related_docs_contain_gold": {
+     "n_tasks": 54,
+     "mean": 0.463,
+     "ci95": [
+      0.3333,
+      0.5926
+     ]
+    }
+   },
+   "all": {
+    "records": 150,
+    "tasks": 150,
+    "status_counts": {
+     "completed": 76,
+     "failed": 16,
+     "no_data": 22,
+     "partial": 36
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 150,
+     "mean": 0.5067,
+     "ci95": [
+      0.4267,
+      0.5867
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 150,
+     "mean": 0.4133,
+     "ci95": [
+      0.3333,
+      0.4933
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 150,
+     "mean": 0.1067,
+     "ci95": [
+      0.06,
+      0.16
+     ]
+    },
+    "latency_ms": {
+     "mean": 9972.5,
+     "p50": 9047.0,
+     "p95": 16406.0
+    },
+    "llm_calls_mean": 3.24,
+    "embedding_calls_mean": 0.8,
+    "embedding_cache_hits_mean": 29.2467,
+    "sql_mean": 60.9333,
+    "local_mean": 1.0,
+    "db_queries_mean": 0.78,
+    "prompt_tokens_mean": 5107.5867,
+    "completion_tokens_mean": 596.64,
+    "rag_correct": {
+     "n_tasks": 150,
+     "mean": 0.4467,
+     "ci95": [
+      0.3733,
+      0.5267
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 112,
+     "mean": 0.5714,
+     "ci95": [
+      0.4821,
+      0.6518
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 38,
+     "mean": 0.6316,
+     "ci95": [
+      0.4737,
+      0.7895
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.6015,
+     "ci95": [
+      0.5092,
+      0.6898
+     ],
+     "y_tasks": 112,
+     "n_tasks": 38
+    },
+    "y_gold_cited": {
+     "n_tasks": 112,
+     "mean": 0.3839,
+     "ci95": [
+      0.2946,
+      0.4732
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 112,
+     "mean": 0.2191,
+     "ci95": [
+      0.1691,
+      0.2704
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.4018,
+     "R@3": 0.4821,
+     "R@5": 0.5268,
+     "R@8": 0.5446,
+     "MRR": 0.4518,
+     "observations": 112
+    },
+    "data_correct": {
+     "n_tasks": 75,
+     "mean": 0.9467,
+     "ci95": [
+      0.8933,
+      0.9867
+     ]
+    },
+    "data_status_counts": {
+     "None": 75,
+     "completed": 67,
+     "no_data": 8
+    },
+    "replan_rate": 0.02,
+    "product_matches_gold_doc": {
+     "n_tasks": 54,
+     "mean": 0.6667,
+     "ci95": [
+      0.537,
+      0.7963
+     ]
+    },
+    "related_docs_contain_gold": {
+     "n_tasks": 54,
+     "mean": 0.463,
+     "ci95": [
+      0.3333,
+      0.5926
+     ]
+    }
+   }
+  }
+ }
+}
