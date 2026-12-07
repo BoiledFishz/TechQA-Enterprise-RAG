@@ -1,0 +1,67 @@
+{
+ "base": "tune_real_e10_base",
+ "runs": {
+  "tune_real_e10_base": {
+   "answerable": 112,
+   "correct": 47,
+   "gold_cited": 50,
+   "answered": 72,
+   "token_f1_answered": 0.376,
+   "gold_span_covered": 44,
+   "tasks_with_error": 0
+  },
+  "tune_real_e10b_online": {
+   "answerable": 112,
+   "correct": 47,
+   "gold_cited": 51,
+   "answered": 79,
+   "token_f1_answered": 0.359,
+   "gold_span_covered": 43,
+   "tasks_with_error": 0,
+   "valid": true,
+   "openrouter_failures_logged": 0,
+   "paired_vs_base": {
+    "correct_answerable_lost": 9,
+    "would_pass": false,
+    "base_correct": 66,
+    "variant_correct": 66,
+    "wins": 15,
+    "losses": 15,
+    "net": 0,
+    "mcnemar_p_one_sided": 0.5722
+   }
+  },
+  "tune_real_e10b_gptsel": {
+   "answerable": 112,
+   "correct": 44,
+   "gold_cited": 47,
+   "answered": 74,
+   "token_f1_answered": 0.353,
+   "gold_span_covered": 42,
+   "tasks_with_error": 0,
+   "valid": true,
+   "openrouter_failures_logged": 1,
+   "paired_vs_base": {
+    "correct_answerable_lost": 11,
+    "would_pass": false,
+    "base_correct": 66,
+    "variant_correct": 65,
+    "wins": 13,
+    "losses": 14,
+    "net": -1,
+    "mcnemar_p_one_sided": 0.6494
+   }
+  },
+  "tune_real_e10b_oracle_gpt": {
+   "answerable": 112,
+   "correct": 56,
+   "gold_cited": 60,
+   "answered": 60,
+   "token_f1_answered": 0.457,
+   "gold_span_covered": 47,
+   "tasks_with_error": 2,
+   "valid": true,
+   "openrouter_failures_logged": 0
+  }
+ }
+}
