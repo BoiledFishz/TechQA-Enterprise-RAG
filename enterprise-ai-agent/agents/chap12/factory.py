@@ -12,6 +12,7 @@ from agents.chap12.budget import BudgetedModel, BudgetLimits
 from agents.chap12.compression import BreadthFirstCompressor
 from agents.chap12.db_worker import DatabaseQueryWorker
 from agents.chap12.judged_selector import JudgedSelector
+from agents.chap12.lenient import SelectPromptV2, select_prompt_version
 from agents.chap12.ollama_tokens import TokenMeteredOllamaModel
 from agents.chap12.openrouter import OpenRouterModel, is_openrouter
 from agents.chap12.product_pick import ProductPicker, pick_mode
@@ -41,7 +42,8 @@ def chat_model(settings: Settings, name: str) -> Any:
 
 
 def judge_prompt_version() -> str:
-    """E8: "v1" (round 8 judge, default) or "v2" (answerable examples, a reason per veto)."""
+    """E8: "v1" (round 8 judge, default) or "v2" (answerable examples, a reason per veto);
+    E11: "v3" (v1 with J4 narrowed)."""
     return os.getenv("CHAP12_JUDGE_PROMPT") or str(tuned_config().get("judge_prompt") or "v1")
 
 
@@ -135,6 +137,9 @@ def build_rag_agent(settings: Settings, path: Path, override: Any | None = None,
             fallback = None if not fallback_name else (
                 judge if fallback_name == judge_name else model if fallback_name ==
                 settings.model else BudgetedModel(chat_model(settings, fallback_name)))
+            if select_prompt_version() == "v2":  # E11: amended Project 1 selection prompt
+                chooser = SelectPromptV2(chooser)
+                fallback = SelectPromptV2(fallback) if fallback is not None else None
             selector = JudgedSelector(chooser, judge_model=judge, judge_name=judge_name,
                                       fallback_model=fallback, fallback_name=fallback_name,
                                       prompt_version=judge_prompt_version(),

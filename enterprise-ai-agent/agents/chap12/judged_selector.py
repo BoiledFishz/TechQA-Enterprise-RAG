@@ -126,6 +126,16 @@ STEP 3 - Decide:""").replace("Output JSON fields in this order: asked, rejected,
                              "rule, reason), decision.")
 
 
+# E11 (2026-12-07): J4 vetoed all 10 judge refusals in the oracle run, each with the answer in
+# the evidence. v3 = v1 with J4 narrowed and negative answers named as answers; J1-J3 unchanged.
+J4_V1 = """  J4 It only shares the topic: it does not contain the cause, fix, steps, value or fact
+     from STEP 1."""
+J4_V3 = """  J4 It contains NONE of: a cause, a fix or workaround, steps, a setting or value, or a
+     yes/no or support statement about what STEP 1 asks. A negative answer ("not
+     supported", "cannot", "known limitation") IS an answer, not a reason to reject."""
+assert J4_V1 in PROMPT
+PROMPT_V3 = PROMPT.replace(J4_V1, J4_V3)
+
 class JudgedSelector(LLMSelector):
     def __init__(self, model: Any, *, judge_model: Any | None = None, judge_name: str = "",
                  fallback_model: Any | None = None, fallback_name: str = "",
@@ -172,7 +182,7 @@ class JudgedSelector(LLMSelector):
         ids = [e.source_id for e in chosen]
         try:
             model = ReasonedJudgement if self.prompt_version == "v2" else Judgement
-            prompt = PROMPT_V2 if self.prompt_version == "v2" else PROMPT
+            prompt = {"v2": PROMPT_V2, "v3": PROMPT_V3}.get(self.prompt_version, PROMPT)
             verdict = model.model_validate_json(await self.judge_model.generate(
                 prompt.format(query=query, evidence=serialize_evidence(chosen)),
                 schema_for(ids, self.prompt_version)))
