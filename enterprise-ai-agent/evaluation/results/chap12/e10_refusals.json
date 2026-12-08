@@ -1,0 +1,832 @@
+{
+ "run": "tune_real_e10_oracle_local",
+ "replay_agreement": [
+  99,
+  110
+ ],
+ "by_stage": {
+  "answered": {
+   "tasks": 78,
+   "gold_answer_in_evidence": 61
+  },
+  "selector_empty": {
+   "tasks": 22,
+   "gold_answer_in_evidence": 18
+  },
+  "judge_veto": {
+   "tasks": 10,
+   "gold_answer_in_evidence": 10
+  },
+  "other": {
+   "tasks": 2,
+   "gold_answer_in_evidence": 0
+  }
+ },
+ "tasks": {
+  "M-tune-001": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 534,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-004": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 37,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-006": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 231,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-007": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 352,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-010": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 75,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-013": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 438,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-015": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 251,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-017": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 207,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-019": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 312,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-020": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 33,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-021": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 31,
+   "judge_rules": [],
+   "refusal_reason": "The user is facing a `ClassCastException` related to type incompatibility between `IlrStorePolicy$SerializedENamedElement` and `EStructuralFeature`, while the source discusses `java.io.NotSerializableException` in the context of session object size and serialization. The sources do not address the specific type casting issue encountered by the user."
+  },
+  "M-tune-022": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 138,
+   "judge_rules": [],
+   "refusal_reason": "The user is looking for a specific HATS plugin compatible with RDZ 9.0, but the sources provided do not contain information about downloading or compatibility of HATS with RDZ. Instead, the sources focus on general guidance for obtaining technical assistance and details about IBM Rational Host Access Transformation Services 9.0, which is unrelated to the HATS plugin download."
+  },
+  "M-tune-024": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 377,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-025": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 148,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-026": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 202,
+   "judge_rules": [],
+   "refusal_reason": "The sources focus on issues with spaces in installation paths for IBM ITM, but the user is specifically asking about installing in 'Program Files\\' with a space, not a path with spaces. The sources do not address the specific concern about installing in a directory named 'Program Files\\' with a space."
+  },
+  "M-tune-027": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 629,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-028": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 324,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-029": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 268,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-030": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 363,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-032": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 59,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-033": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 212,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-034": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 181,
+   "judge_rules": [
+    "J1"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-035": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 192,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-036": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 126,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-037": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 610,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-038": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 42,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-040": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 96,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-041": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 6,
+   "judge_rules": [],
+   "refusal_reason": "The user is experiencing an issue with port number 6,002, specifically with the v9.0 Launcher, while the provided source discusses a problem with IBM Transformation Extender (ITX) Launcher related to 'On Success' and 'On Failure' settings. The sources do not address port configuration or network-related issues."
+  },
+  "M-tune-042": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 610,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-044": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 342,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-045": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 74,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-047": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 58,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-048": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 232,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-049": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 18,
+   "judge_rules": [],
+   "refusal_reason": "The user needs assistance with transferring a SPSS 24 license key to a new computer, but the sources focus on installation and licensing issues for the student and graduate pack versions, not on transferring keys between computers. The provided information suggests contacting a vendor for support, but does not address the specific issue of key transfer."
+  },
+  "M-tune-050": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 383,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-051": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 92,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-052": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 170,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-053": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 205,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-054": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 162,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-056": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 668,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-057": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 355,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-058": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 156,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-059": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 305,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-060": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 182,
+   "judge_rules": [],
+   "refusal_reason": "The user is facing issues specifically with uninstalling Data Studio 3.1.1, while the source discusses a scenario where both Data Studio 3.1.1 and 4.1.2 are installed, and provides a workaround for a different set of circumstances. The source does not address the specific 'Could not find the main class' JVM error encountered during uninstallation."
+  },
+  "M-tune-061": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 180,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-062": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 18,
+   "judge_rules": [],
+   "refusal_reason": "The user needs a specific access code or guidance on entering it, but the sources only provide general instructions to contact a vendor for support, which does not address the issue of a code being too short or how to enter the 16-digit code provided."
+  },
+  "M-tune-063": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 107,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-064": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 70,
+   "judge_rules": [],
+   "refusal_reason": "The sources indicate that command line configuration for enabling MS or TT features is not supported in ITCAM J2EE 7.1.1, and that silent configuration has limitations. The user is seeking confirmation on the support status of command line and silent configurations, but the sources do not directly address the specific behaviors and issues encountered."
+  },
+  "M-tune-066": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 310,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-067": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 34,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-068": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 38,
+   "judge_rules": [],
+   "refusal_reason": "The sources focus on reclaimable storage features available in DB2 9.7 and later, but the user is concerned with DB2 9.5 non-reclaimable tablespaces. The sources do not address whether non-reclaimable storage in DB2 9.5 can still be reused by DB2."
+  },
+  "M-tune-069": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 437,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-070": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 73,
+   "judge_rules": [],
+   "refusal_reason": "The user is using IBM Installation Manager 1.7.2, which is older than the versions mentioned in the sources (1.7.3.1 or older). The sources suggest that versions 1.7.4 or newer are required, but they do not address the specific issue of 1.7.2, which might have different limitations or configurations."
+  },
+  "M-tune-071": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 84,
+   "judge_rules": [],
+   "refusal_reason": "The user is facing an 'Access is denied' error during the installation of ICC 4.0.1 and FP2, specifically with WASSERVICE.exe. However, the provided source focuses on installation instructions and details for a different IBM product (IBM Content Collector), which does not address the specific issue of the 'Access is denied' error encountered during the installation process."
+  },
+  "M-tune-073": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 240,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-075": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 68,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-076": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 404,
+   "judge_rules": [],
+   "refusal_reason": "The sources indicate that while HTTP access can be configured, it is not supported by default due to security reasons. The user is asking if JazzSM 1.1.2.1 supports HTTP access, and the sources lack a direct statement confirming or denying this support."
+  },
+  "M-tune-078": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 159,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-079": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 103,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-080": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 55,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-083": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 397,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-084": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 42,
+   "judge_rules": [],
+   "refusal_reason": "The user is seeking a specific precision analysis of the backside persistent timeout value's impact on intermittent 'Failed to process response headers' errors, but the sources provided do not offer detailed information on the relationship between timeout values and error occurrences. Instead, they suggest general troubleshooting steps and do not address the precise timing or interaction between the timeout settings and error messages."
+  },
+  "M-tune-085": {
+   "stage": "other",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 0,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-087": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 252,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-088": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 275,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-089": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 33,
+   "judge_rules": [],
+   "refusal_reason": "The provided source discusses preserving SCA destinations during uninstallation and reinstallation, but does not address the behavior of internal SCA queues during module updates or the potential loss of messages in a production environment."
+  },
+  "M-tune-090": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 187,
+   "judge_rules": [],
+   "refusal_reason": "The provided sources discuss issues related to the Web Content Manager (WCM) page and authoring portlet not displaying after migration, which is different from the user's issue of a blank or corrupted 'Subscribe Now' window. The sources lack specific information addressing the problem with the syndicator-subscriber pair and the 'Subscribe Now' window."
+  },
+  "M-tune-092": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 41,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-093": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 498,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-096": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 301,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-097": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 109,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-098": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 105,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-099": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 21,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-100": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 534,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-101": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 79,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-102": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 48,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-104": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 139,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-105": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 169,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-106": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 376,
+   "judge_rules": [],
+   "refusal_reason": "The provided sources discuss IBM Business Process Manager Standard versions 8.0.1 and 8.5.7, but do not specifically address Lombardi 7.2.XX or Internet Explorer 11 support. The sources focus on system requirements for different versions and operating systems, lacking direct information relevant to the user's query."
+  },
+  "M-tune-107": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 127,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-110": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 228,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-111": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 51,
+   "judge_rules": [],
+   "refusal_reason": "The user has already attempted to regenerate encryption keys and is still facing issues logging into Datacap Studio and Tmweb.net. The sources provided focus on setting up encryption keys on a new server, which is not the user's situation. The user needs assistance with a configuration issue on an existing setup, possibly related to the Datacap version or specific settings in the Datacap.xml file."
+  },
+  "M-tune-113": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 79,
+   "judge_rules": [],
+   "refusal_reason": "The user is asking how to change the Monitoring Level in the J2EE Agent for version 7.1.1, while the source discusses changes from version 6.2 to 7.1.1, indicating that the option to set the Monitoring Level directly in the agent configuration is no longer available in 7.1.1. The user's specific method from version 7.1 is not addressed."
+  },
+  "M-tune-114": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 540,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-115": {
+   "stage": "other",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 0,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-116": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 62,
+   "judge_rules": [],
+   "refusal_reason": "The user is experiencing an issue where fixlets do not appear in the BigFix console under the specified tree structure, while the sources provided discuss problems related to the BigFix server being unable to gather site content from sync.bigfix.com. The sources do not address the specific issue of fixlets not appearing in the console."
+  },
+  "M-tune-117": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 205,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-118": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 148,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-119": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 133,
+   "judge_rules": [],
+   "refusal_reason": "The user is seeking information on whether the ITCAM MQ Monitoring agent (kmq) uses the SYSTEM.MQXR.COMMAND.QUEUE, which could cause a 2085 event. However, the provided sources focus on identifying applications connected to WebSphere MQ queues and do not address the specific monitoring agent or its interaction with the SYSTEM.MQXR.COMMAND.QUEUE."
+  },
+  "M-tune-121": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 334,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-124": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 141,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-125": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 139,
+   "judge_rules": [
+    "J4",
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-126": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 334,
+   "judge_rules": [],
+   "refusal_reason": "The sources discuss the CANDLEDATA feature in the context of IBM Tivoli Monitoring (ITM) and do not mention Linux KVM monitoring agents. They provide information on how to move local data to a different file system using CANDLEDATA but do not address whether Linux KVM monitoring agents support this function."
+  },
+  "M-tune-127": {
+   "stage": "selector_empty",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 286,
+   "judge_rules": [],
+   "refusal_reason": "The sources provided are related to IBM Content Navigator version 3.0.0 and do not address the issue of CR not being inserted in a textarea using Internet Explorer with IBM Case Manager 5.2.1.4 and IBM Content Navigator 2.0.3.7. The user is experiencing a problem specific to Internet Explorer, which is not covered by the fixes listed for a different version of IBM Content Navigator."
+  },
+  "M-tune-128": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 44,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-129": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 200,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-130": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 237,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-131": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 262,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-132": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 144,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-133": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 342,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-134": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 157,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-135": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 184,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-138": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 227,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-139": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 357,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-141": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 233,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-142": {
+   "stage": "judge_veto",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 177,
+   "judge_rules": [
+    "J4"
+   ],
+   "refusal_reason": null
+  },
+  "M-tune-143": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 154,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-145": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 37,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-146": {
+   "stage": "answered",
+   "gold_answer_in_evidence": false,
+   "evidence_tokens": 237,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-148": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 164,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-149": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 406,
+   "judge_rules": [],
+   "refusal_reason": null
+  },
+  "M-tune-150": {
+   "stage": "answered",
+   "gold_answer_in_evidence": true,
+   "evidence_tokens": 41,
+   "judge_rules": [],
+   "refusal_reason": null
+  }
+ }
+}
