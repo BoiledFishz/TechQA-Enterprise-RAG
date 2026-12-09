@@ -1,6 +1,43 @@
-# IBM TechQA Ingestion、Retrieval 与 Agent
+# TechQA Enterprise RAG
 
-三个作业项目共用 [IBM TechQA](https://github.com/ibm/techqa) 官方数据。当前入口、演示、黄金集和实验不再读取 AWS 合成知识库。历史 AWS 结果仅保留在 `audit/2026-09-29` 审计记录与 Git 历史中。
+[English](README.en.md)
+
+在 IBM TechQA 官方数据（801,996 篇 IBM TechNote）上搭建的企业级 RAG 系统：MiniLM/Faiss 语义检索与 SQLite FTS5 BM25 并行召回，RRF 融合后用 nomic 重排，带引用校验、拒答与澄清；上层有单 Agent、Planner/ReAct/Critic 的 Agentic 版本，以及 Supervisor–Worker 多 Agent（RAG Worker + 数据库 Worker）。阈值和参数只在调参集上选择，评测集只用于报告，每次改动先登记采用规则再运行；最近一轮问题定位实验（E1–E11）的过程与结论见 [specs/chap12-supervisor](specs/chap12-supervisor/comparison.md)。
+
+**官方 dev 310 题检索结果**（全量 801,996 篇文档、3,089,056 个 Chunk；160 道有标注答案的题，文档级指标；2026-10-02）
+
+| 检索模式 | Recall@5 | Recall@10 | MRR | Context Precision@5 | 平均检索延迟 ms |
+|---|---:|---:|---:|---:|---:|
+| Dense（MiniLM） | 0.4938 | 0.5688 | 0.3924 | 0.1275 | 1222 |
+| Dense + nomic Rerank | 0.6125 | 0.6313 | 0.4965 | **0.1750** | 2522 |
+| BM25 | 0.6375 | 0.6813 | 0.5165 | 0.1275 | 3045 |
+| Hybrid + nomic Rerank | **0.6500** | **0.6938** | **0.5497** | 0.1400 | 3428 |
+
+```mermaid
+flowchart TD
+    A[官方 TechQA 归档和校验] --> B[原始 JSON/TechNotes]
+    B --> C[MiniLM 全窗口编码 / Faiss 语义索引]
+    B --> D[SQLite FTS5 BM25]
+    B --> E[可追溯 PDF/扫描 PDF/Markdown]
+    E --> F[解析 / 条件 OCR / 清洗]
+    F --> G[RecursiveCharacterTextSplitter]
+    G --> H[SHA-256 去重 / 一句话 LLM 摘要 / nomic Embedding]
+    H --> I[TechQA 格式测试语义库]
+    Q[用户 Query + 强制 published 过滤] --> C
+    Q --> D
+    C --> J[RRF / chunk_id 去重]
+    D --> J
+    J --> K[候选集 nomic 语义与词法重排]
+    K --> L[Top-k / 训练集阈值 / Parent / Token Budget]
+    L --> M[根 RAG API / Enterprise Agent / Agentic Tools]
+    M --> N[带引用答案 / 澄清 / 拒答]
+```
+
+---
+
+## 历史说明
+
+当前入口、演示、黄金集和实验都使用 IBM TechQA；最早的 AWS 合成知识库结果只保留在 `audit/2026-09-29` 审计记录与 Git 历史中。
 
 2026-10-03 的五题根因诊断、重排消融、互补证据和原生质量回归见
 [质量整改报告](audit/2026-10-03-quality-diagnosis.md)。新模型事实审核和受控生成仍为实验选项，
@@ -25,27 +62,10 @@
 
 TechQA 的 `ANSWERABLE=N` 表示其官方 `DOC_IDS` 候选文档中没有标注答案。当前全库检索实验不限定 `DOC_IDS`，因此“拒答准确率”是对这些标签的代理测量，不能据此断言整个 80 万文档库没有答案。validation 有与 dev 重复的问题，不是新的独立留出集。
 
-## 架构和数据流
+## 架构说明
 
-```mermaid
-flowchart TD
-    A[官方 TechQA 归档和校验] --> B[原始 JSON/TechNotes]
-    B --> C[MiniLM 全窗口编码 / Faiss 语义索引]
-    B --> D[SQLite FTS5 BM25]
-    B --> E[可追溯 PDF/扫描 PDF/Markdown]
-    E --> F[解析 / 条件 OCR / 清洗]
-    F --> G[RecursiveCharacterTextSplitter]
-    G --> H[SHA-256 去重 / 一句话 LLM 摘要 / nomic Embedding]
-    H --> I[TechQA 格式测试语义库]
-    Q[用户 Query + 强制 published 过滤] --> C
-    Q --> D
-    C --> J[RRF / chunk_id 去重]
-    D --> J
-    J --> K[候选集 nomic 语义与词法重排]
-    K --> L[Top-k / 训练集阈值 / Parent / Token Budget]
-    L --> M[根 RAG API / Enterprise Agent / Agentic Tools]
-    M --> N[带引用答案 / 澄清 / 拒答]
-```
+架构图见本文开头。
+
 
 `src/rag/techqa` 是三个项目共享的数据与检索实现。默认 Dense 使用固定版本
 `sentence-transformers/all-MiniLM-L6-v2` 的 384 维真实语义向量，Faiss 精确余弦搜索与 SQLite 元数据
@@ -175,12 +195,7 @@ Enterprise 当前代码的新完整开发集运行默认写入 `techqa_semantic_
 801,996 篇文档、3,089,056 个 Chunk 全部编码。官方 dev 310 题全部完成、执行错误 0；
 有答案题为 160 题，采用与历史表相同的文档级 Recall/Precision 定义。
 
-| 检索模式 | Recall@5 | Recall@10 | MRR | Context Precision@5 | 平均检索延迟 ms |
-|---|---:|---:|---:|---:|---:|
-| Dense（MiniLM） | 0.4938 | 0.5688 | 0.3924 | 0.1275 | 1222 |
-| Dense + nomic Rerank | 0.6125 | 0.6313 | 0.4965 | **0.1750** | 2522 |
-| BM25 | 0.6375 | 0.6813 | 0.5165 | 0.1275 | 3045 |
-| Hybrid + nomic Rerank | **0.6500** | **0.6938** | **0.5497** | 0.1400 | 3428 |
+结果表见本文开头。
 
 Dense 的 Recall@5 相对旧 Hash 增加 36.25 个百分点；Hybrid 的提升较小，不能把 Dense 改善
 等同于所有模式同幅改善。继续推荐 candidate_k=30、rerank_k=20、final_k=5：
