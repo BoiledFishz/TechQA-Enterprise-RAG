@@ -1,0 +1,74 @@
+{
+ "base": "tune_real_e10_base",
+ "runs": {
+  "tune_real_e10_base": {
+   "answerable": 112,
+   "correct": 47,
+   "gold_cited": 50,
+   "answered": 72,
+   "token_f1_answered": 0.376,
+   "gold_span_covered": 44,
+   "tasks_with_error": 0
+  },
+  "tune_real_e10_online": {
+   "answerable": 112,
+   "correct": 40,
+   "gold_cited": 43,
+   "answered": 64,
+   "token_f1_answered": 0.383,
+   "gold_span_covered": 39,
+   "tasks_with_error": 25,
+   "valid": false,
+   "paired_vs_base": {
+    "correct_answerable_lost": 14,
+    "would_pass": false,
+    "base_correct": 66,
+    "variant_correct": 62,
+    "wins": 14,
+    "losses": 18,
+    "net": -4,
+    "mcnemar_p_one_sided": 0.8115
+   }
+  },
+  "tune_real_e10_gptsel": {
+   "answerable": 112,
+   "correct": 44,
+   "gold_cited": 47,
+   "answered": 74,
+   "token_f1_answered": 0.366,
+   "gold_span_covered": 42,
+   "tasks_with_error": 8,
+   "valid": true,
+   "paired_vs_base": {
+    "correct_answerable_lost": 10,
+    "would_pass": false,
+    "base_correct": 66,
+    "variant_correct": 66,
+    "wins": 11,
+    "losses": 11,
+    "net": 0,
+    "mcnemar_p_one_sided": 0.5841
+   }
+  },
+  "tune_real_e10_oracle_local": {
+   "answerable": 112,
+   "correct": 71,
+   "gold_cited": 78,
+   "answered": 78,
+   "token_f1_answered": 0.425,
+   "gold_span_covered": 60,
+   "tasks_with_error": 0,
+   "valid": true
+  },
+  "tune_real_e10_oracle_gpt": {
+   "answerable": 112,
+   "correct": 53,
+   "gold_cited": 58,
+   "answered": 58,
+   "token_f1_answered": 0.465,
+   "gold_span_covered": 43,
+   "tasks_with_error": 9,
+   "valid": false
+  }
+ }
+}
