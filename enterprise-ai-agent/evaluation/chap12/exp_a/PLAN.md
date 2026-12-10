@@ -1,0 +1,93 @@
+# 实验 A：工具相同的单 Agent 对照（预先登记）
+
+登记日期：2026-12-10。本文件在任何 A 的运行之前提交；判定规则在评测集运行前不再修改。
+
+## 问题
+
+给单 Agent 同样的 RAG 和数据库工具后，多 Agent（Supervisor）还能赢多少？
+原有对比（单 Agent 无数据库工具）的差距主要来自工具覆盖：data 题 100% 对 0%，explain 题持平。
+
+## 唯一允许的差异
+
+| 环节 | multi（现有） | single_tools（实验 A） |
+| --- | --- | --- |
+| 路由 | Supervisor 按 goal 确定性分派 | 14B 控制模型自己决定调用哪个工具、几次 |
+| 合并 | 程序汇合；程序 Critic 复核并可重查一次 DB | 控制模型写答案并选择发布哪些工具结果（use_rag / use_data） |
+
+- 同一批 Worker 对象（评测中 `single_tools` 直接复用 `multi` 的 `supervisor.workers`）。
+- 同一个 TrustedContext；工具只按权限提供，权限字段不暴露给模型。
+- 同样的 BudgetLimits 与截止时间。控制模型的调用不占用 Worker 的 llm/tool 配额，但占用同一截止时间；
+  其调用次数、token、耗时单独报告。
+- 引用和数据只来自 Worker 返回；模型不能新增。
+- 程序 Critic 属于 Supervisor 的合并逻辑，单 Agent 不使用；Verifier 在已采用配置中关闭。
+
+## 冻结版本
+
+- 基线：tag `a-baseline`（= 3750f0b）。实验代码在分支 `exp-a`，只新增 `single_agent.py`
+  和评测入口，不改 Worker、检索、提示词。
+- 控制模型：`qwen2.5:14b`（已采用配置中的判断模型），Ollama 原生工具调用，温度 0，seed 0。
+- 控制器提示词：`v1`（`agents/chap12/single_agent.py`）。
+
+## 数据集与调参预算
+
+| 集合 | 用途 | 规模 | 次数 |
+| --- | --- | --- | --- |
+| tune | 修控制器提示词与工具描述 | `--limit-per-type 30`（90 题） | multi 1 次；single_tools 最多 3 轮 |
+| sample（评测集） | 主结果 | `--limit-per-type 30`（90 题） | multi 与 single_tools 同一次运行，1 次 |
+| confirm / confirm2 | 已用完 | — | 不用；结论注明无独立确认 |
+
+3 轮只允许改 `SYSTEM_PROMPTS` 与工具描述（新增 v2/v3，不删旧版本），不改 Worker。每轮前在本文件末尾登记改动和原因。
+
+## 计数规则
+
+- 正确完成沿用 `chap12_eval.Scorer`，两边同一脚本、同一份标注。
+- 服务故障、超时、打到调用上限（4 次工具调用或 6 轮）都算失败，不算拒答。
+- 控制模型不调用工具直接作答：照常判分（无引用 → 不发布）。
+- explain_and_data：两部分都对才算正确（Scorer 原规则）。
+- 路由错误：调用的 Worker 集合 ≠ goal 要求的集合（`planner.GOAL_TASKS`），分漏调 / 多调统计。
+- `status` 字段只用于失败率；单 Agent 不知道 goal 要求时，`status` 只反映它实际发布的部分。
+
+## 判定规则（评测集）
+
+净胜 = multi 对且 single_tools 错的题数 − 反过来的题数；p 为精确 McNemar 双侧。
+
+| 结果 | 结论 |
+| --- | --- |
+| 净胜 ≥ 5 且 p < 0.05 | 工具相同时，确定性编排仍然更好 |
+| 净胜 ≤ −5 且 p < 0.05 | 工具相同时，单 Agent 更好 |
+| 其他 | 打平：原差距主要来自工具覆盖 |
+
+90 题只能检出较大差异；打平表示“此样本量下未测出差异”。延迟与 token 不进入判定，只作为代价报告。
+
+## 附加对照（只报告，不判定）
+
+主实验后，`CHAP12_SINGLE_SHOW_GOAL=0` 去掉任务类型，在评测集上只跑 single_tools 一次，报告路由错误的变化。
+
+## 命令
+
+```bash
+# 在 exp-a 分支、Ollama 已加载 qwen2.5:7b / qwen2.5:14b / nomic 的机器上，于 enterprise-ai-agent/ 下运行
+export AGENT_PROFILE=ollama   # 与以往 tune_real_* / ollama_run* 运行相同的环境
+
+# tune：multi 跑一次，single_tools 每轮一个目录
+python -m evaluation.chap12_eval --split tune --limit-per-type 30 --systems multi \
+    --output evaluation/results/chap12/exp_a_tune_multi --trace
+CHAP12_CONTROLLER_PROMPT=v1 python -m evaluation.chap12_eval --split tune --limit-per-type 30 \
+    --systems single_tools --output evaluation/results/chap12/exp_a_tune_v1 --trace
+python -m evaluation.chap12_paired exp_a_tune_multi exp_a_tune_v1 \
+    --system multi --variant-system single_tools
+
+# 评测集：定稿后，两系统同一次运行（逐题轮换顺序）
+CHAP12_CONTROLLER_PROMPT=<定稿版本> python -m evaluation.chap12_eval --split sample \
+    --limit-per-type 30 --systems multi,single_tools --output evaluation/results/chap12/exp_a_eval --trace
+python -m evaluation.chap12_paired exp_a_eval exp_a_eval --system multi --variant-system single_tools
+
+# 附加对照
+CHAP12_SINGLE_SHOW_GOAL=0 CHAP12_CONTROLLER_PROMPT=<定稿版本> python -m evaluation.chap12_eval \
+    --split sample --limit-per-type 30 --systems single_tools \
+    --output evaluation/results/chap12/exp_a_eval_nogoal --trace
+```
+
+## 调参记录
+
+（每轮运行前在此登记：版本、改动、原因。）

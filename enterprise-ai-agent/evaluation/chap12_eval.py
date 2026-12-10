@@ -8,6 +8,8 @@ Systems (same index, same model and budget limits):
              (lexical offline / nomic with Ollama) and Project 1 acceptance threshold.
   single     The current RAG Worker configuration alone (no Supervisor, no data capability).
   multi      Chap12 Supervisor-Worker.
+  single_tools  Experiment A (opt-in via --systems): one tool-calling controller model over the
+             very same RAG and DB Worker objects as `multi`, same TrustedContext and budget.
 Gold is read only for scoring, after each run. Every failure stays in the denominator.
 """
 
@@ -29,7 +31,14 @@ from rag.techqa.data import ROOT
 
 from agents.chap12.budget import Budget, metered
 from agents.chap12.contracts import AnalysisRequest, TrustedContext
-from agents.chap12.factory import budget_limits, build_rag_agent, build_supervisor
+from agents.chap12.factory import (
+    budget_limits,
+    build_rag_agent,
+    build_single_agent,
+    build_supervisor,
+    controller_model_name,
+)
+from agents.chap12.planner import GOAL_TASKS
 from agents.chap12.rag_worker import doc_id
 from evaluation.chap12_build_tasks import raw_documents
 from evaluation.chap12_compare import token_f1
@@ -38,6 +47,7 @@ from models.settings import Settings
 
 HERE = Path(__file__).resolve().parent / "chap12"
 SYSTEMS = ("p1_single", "single", "multi")
+EXTRA_SYSTEMS = ("single_tools",)  # experiment A; never part of the default --systems
 FULL = TrustedContext.model_validate({
     "subject_id": "evaluator", "tenant_id": "course", "allowed_workers": ["rag", "database"],
     "allowed_db_operations": ["count_documents", "count_by_year", "list_recent_documents",
@@ -132,6 +142,64 @@ async def run_multi(supervisor: Any, task: dict[str, Any]) -> dict[str, Any]:
     except Exception as exc:
         out |= {"status": "failed", "published": False, "answer": "", "cited": [],
                 "retrieved": [], "data_status": "failed", "error": type(exc).__name__}
+    out["latency_ms"] = (time.monotonic() - started) * 1000
+    return out
+
+
+async def run_single_tools(agent: Any, task: dict[str, Any]) -> dict[str, Any]:
+    """Experiment A: same record fields as run_multi, plus the controller's own cost and
+    routing (expected Workers by goal vs Workers actually called)."""
+    started = time.monotonic()
+    out: dict[str, Any] = {}
+    expected = set(GOAL_TASKS[task["goal"]])
+    try:
+        request = AnalysisRequest.model_validate({k: task[k] for k in ("query", "goal",
+                                                                       "data_request")
+                                                  if k in task} | {"query": task["query"][:4000]})
+        single = await agent.run(request, FULL)
+        result, ctl = single.response, single.controller
+        rags = [w for w in result.worker_results if w.worker == "rag"]
+        dbs = [w for w in result.worker_results if w.worker == "database"]
+        rag, db = (rags[-1] if rags else None), (dbs[-1] if dbs else None)
+        published = bool(result.citations)
+        payload = result.data_result
+        called = set(ctl.tool_calls)
+        out |= {"status": result.status,
+                "rag_status": getattr(rag.payload, "rag_status", None) if rag else None,
+                "published": published,
+                "answer": result.answer if published else "",
+                "rag_worker_answer": getattr(rag.payload, "answer", "") if rag else "",
+                "cited": [c.doc_id for c in result.citations] if published else [],
+                "retrieved": getattr(rag.payload, "retrieved_doc_ids", []) if rag else [],
+                "data_status": db.status if db else None,
+                "data_error": db.error.category if db and db.error else None,
+                "data": None if payload is None else {
+                    "operation": payload.operation, "product_id": payload.product_id,
+                    "product_source": payload.product_source, "count": payload.count,
+                    "rows": [[r.key, r.value] for r in payload.rows],
+                    "date_from": payload.date_from, "doc_class": payload.doc_class},
+                "error": rag.error.category if rag and rag.error else None,
+                "llm_calls": result.usage.llm_calls, "embedding_calls":
+                result.usage.embedding_calls, "embedding_cache_hits":
+                result.usage.embedding_cache_hits, "sql": result.usage.sql_statements,
+                "local": result.usage.local_compute, "db_queries": result.usage.db_queries,
+                "prompt_tokens": result.usage.prompt_tokens,
+                "completion_tokens": result.usage.completion_tokens,
+                "controller_calls": ctl.calls,
+                "controller_prompt_tokens": ctl.prompt_tokens,
+                "controller_completion_tokens": ctl.completion_tokens,
+                "controller_ms": ctl.elapsed_ms,
+                "tool_calls": ctl.tool_calls, "invalid_tool_calls": ctl.invalid_calls,
+                "finished": ctl.finished, "hit_cap": ctl.hit_cap,
+                "use_rag": ctl.use_rag, "use_data": ctl.use_data,
+                "routing_missed": sorted(expected - called),
+                "routing_extra": sorted(called - expected),
+                "routing_error": called != expected,
+                "events": [e.model_dump() for e in result.trace]}
+    except Exception as exc:
+        out |= {"status": "failed", "published": False, "answer": "", "cited": [],
+                "retrieved": [], "data_status": "failed", "error": type(exc).__name__,
+                "routing_error": None}
     out["latency_ms"] = (time.monotonic() - started) * 1000
     return out
 
@@ -274,7 +342,8 @@ def balanced(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    for system in [s for s in SYSTEMS if any(r["system"] == s for r in records)]:
+    for system in [s for s in SYSTEMS + EXTRA_SYSTEMS
+                   if any(r["system"] == s for r in records)]:
         out[system] = {}
         for kind in ("explain", "explain_and_data", "data", "all"):
             rows = [r for r in records if r["system"] == system
@@ -301,6 +370,22 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             for key in ("llm_calls", "embedding_calls", "embedding_cache_hits", "sql", "local",
                         "db_queries", "prompt_tokens", "completion_tokens"):
                 block[f"{key}_mean"] = metric(rows, key, source="record")["mean"]
+            if system == "single_tools":
+                for key in ("controller_calls", "controller_prompt_tokens",
+                            "controller_completion_tokens", "controller_ms"):
+                    block[f"{key}_mean"] = metric(rows, key, source="record")["mean"]
+                block |= {
+                    "routing_error_rate": metric(rows, "routing_error", source="record"),
+                    "routing_missed_counts": dict(Counter(
+                        w for r in rows for w in r.get("routing_missed", []))),
+                    "routing_extra_counts": dict(Counter(
+                        w for r in rows for w in r.get("routing_extra", []))),
+                    "no_final_answer": sum(1 for r in rows if r.get("finished") is False),
+                    "hit_cap": sum(1 for r in rows if r.get("hit_cap")),
+                    "invalid_tool_calls": sum(len(r.get("invalid_tool_calls", []))
+                                              for r in rows),
+                    "tool_call_histogram": dict(Counter(
+                        str(len(r.get("tool_calls", []))) for r in rows))}
             if kind in {"explain", "explain_and_data", "all"}:
                 block |= {"rag_correct": metric(rows, "rag_correct"),
                           "y_accept": metric(rows, "y_accept"),
@@ -359,13 +444,19 @@ async def main_async(args: argparse.Namespace) -> None:
     from tools.sample_retriever import SampleRetrieverTool
 
     p1_rerank = "lexical" if settings.profile == "offline" else "nomic"
-    agents = {
+    agents: dict[str, Any] = {
         "p1_single": build_rag_agent(settings, index, SampleRetrieverTool(
             index, use_dense=False, rerank=p1_rerank, use_calibration=False), tuned=False),
         "single": build_rag_agent(settings, index),
     }
     supervisor = build_supervisor(settings, index)
     systems = [s for s in args.systems.split(",") if s]
+    unknown = set(systems) - set(SYSTEMS + EXTRA_SYSTEMS)
+    if unknown:
+        raise ValueError(f"unknown systems: {sorted(unknown)}")
+    if "single_tools" in systems:  # experiment A: the very same Worker objects as `multi`
+        agents["single_tools"] = build_single_agent(settings, index,
+                                                    workers=supervisor.workers)
     scorer = Scorer(index, gold)
     from agents.chap12 import tracing
 
@@ -388,8 +479,11 @@ async def main_async(args: argparse.Namespace) -> None:
                         oracle_token = ORACLE_DOC.set(
                             g.get("document") if g.get("answerable") == "Y" else None)
                     with tracing.recording() as layers:
-                        record = await (run_multi(supervisor, task) if system == "multi"
-                                        else run_single(agents[system], task))
+                        record = await (
+                            run_multi(supervisor, task) if system == "multi"
+                            else run_single_tools(agents[system], task)
+                            if system == "single_tools"
+                            else run_single(agents[system], task))
                     if oracle_token is not None:
                         ORACLE_DOC.reset(oracle_token)
                     record |= {"system": system, "task_id": task["task_id"],
@@ -422,7 +516,13 @@ async def main_async(args: argparse.Namespace) -> None:
             "CHAP12_SELECTOR_MODEL", "CHAP12_JUDGE_MODEL", "CHAP12_SELECT_FALLBACK",
             "CHAP12_EVIDENCE_ORDER", "CHAP12_JUDGE_PROMPT", "CHAP12_EXPLAIN_REFUSAL",
             "CHAP12_DEADLINE_SECONDS", "CHAP12_OPENROUTER_RETRIES", "CHAP12_OPENROUTER_TIMEOUT",
-            "CHAP12_ORACLE")},
+            "CHAP12_ORACLE", "CHAP12_CONTROLLER_MODEL", "CHAP12_CONTROLLER_PROMPT",
+            "CHAP12_SINGLE_SHOW_GOAL", "CHAP12_SINGLE_MAX_TOOL_CALLS")},
+        "experiment_a": None if "single_tools" not in systems else {
+            "controller_model": controller_model_name(),
+            "prompt_version": agents["single_tools"].prompt_version,
+            "task_type_visible": agents["single_tools"].with_goal,
+            "max_tool_calls": agents["single_tools"].max_tool_calls},
         "budget": budget_limits().model_dump(),
         "git_commit": git_commit(), "run_metadata": meta,
         "tasks_file_sha256": __import__("hashlib").sha256(

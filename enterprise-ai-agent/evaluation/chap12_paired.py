@@ -2,6 +2,8 @@
 
     python -m evaluation.chap12_paired BASE VARIANT [--system multi]
     python -m evaluation.chap12_paired --retro      # rounds 2-4, report only
+    python -m evaluation.chap12_paired RUN RUN --system multi --variant-system single_tools
+                                                    # experiment A: two systems, one run
 
 Means of 150 binary outcomes have a 95% CI of about +/-0.08, wider than the +0.03 adoption
 margins used so far. Both runs answer the same tasks, so the informative quantity is the
@@ -40,8 +42,9 @@ def binom_tail(k: int, n: int) -> float:
     return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n if n else 1.0
 
 
-def compare(base_name: str, variant_name: str, system: str = "multi") -> dict[str, Any]:
-    base, variant = load(base_name, system), load(variant_name, system)
+def compare(base_name: str, variant_name: str, system: str = "multi",
+            variant_system: str | None = None) -> dict[str, Any]:
+    base, variant = load(base_name, system), load(variant_name, variant_system or system)
     keys = sorted(set(base) & set(variant))
     if len(keys) != len(base) or len(keys) != len(variant):
         raise ValueError(f"{base_name} and {variant_name} do not cover the same tasks")
@@ -58,7 +61,8 @@ def compare(base_name: str, variant_name: str, system: str = "multi") -> dict[st
         return round(sum(float(rows[k]["score"].get("token_f1") or 0) for k in ks)
                      / max(len(ks), 1), 4)
 
-    return {"base": base_name, "variant": variant_name, "tasks": len(keys),
+    return {"base": base_name, "variant": variant_name, "base_system": system,
+            "variant_system": variant_system or system, "tasks": len(keys),
             "base_correct": sum(bool(base[k]["score"].get("correct")) for k in keys),
             "variant_correct": sum(bool(variant[k]["score"].get("correct")) for k in keys),
             "wins": len(wins), "losses": len(losses), "net": len(wins) - len(losses),
@@ -76,6 +80,8 @@ def main() -> None:
     parser.add_argument("base", nargs="?")
     parser.add_argument("variant", nargs="?")
     parser.add_argument("--system", default="multi")
+    parser.add_argument("--variant-system", default=None,
+                        help="system of the variant run (default: same as --system)")
     parser.add_argument("--retro", action="store_true")
     args = parser.parse_args()
     if args.retro:
@@ -88,7 +94,8 @@ def main() -> None:
                       f"+{c['wins']}/-{c['losses']}", c["mcnemar_p_two_sided"],
                       c["y_token_f1"]["base"], c["y_token_f1"]["variant"])
         return
-    print(json.dumps(compare(args.base, args.variant, args.system), indent=1))
+    print(json.dumps(compare(args.base, args.variant, args.system, args.variant_system),
+                     indent=1))
 
 
 if __name__ == "__main__":

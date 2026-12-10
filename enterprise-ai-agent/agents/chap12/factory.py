@@ -17,6 +17,7 @@ from agents.chap12.ollama_tokens import TokenMeteredOllamaModel
 from agents.chap12.openrouter import OpenRouterModel, is_openrouter
 from agents.chap12.product_pick import ProductPicker, pick_mode
 from agents.chap12.rag_worker import RagWorker
+from agents.chap12.single_agent import OllamaToolChat, SingleAgent
 from agents.chap12.strict_selector import StrictSelector, selector_mode
 from agents.chap12.supervisor import Supervisor
 from agents.chap12.verifier import AnswerVerifier
@@ -170,10 +171,9 @@ def build_rag_agent(settings: Settings, path: Path, override: Any | None = None,
     )
 
 
-def build_supervisor(settings: Settings | None = None, path: Path | None = None) -> Supervisor:
-    settings = settings or Settings.from_env()
-    path = path or index_path()
-    limits = budget_limits()
+def build_workers(settings: Settings, path: Path,
+                  limits: BudgetLimits) -> tuple[RagWorker, DatabaseQueryWorker]:
+    """The two Workers exactly as the Supervisor uses them (shared with experiment A)."""
     picker = None
     mode = pick_mode()
     if settings.profile != "offline" and mode != "off":
@@ -183,6 +183,14 @@ def build_supervisor(settings: Settings | None = None, path: Path | None = None)
     database = DatabaseQueryWorker(path, statement_timeout=float(
         os.getenv("CHAP12_DB_STATEMENT_TIMEOUT", "10")), picker=picker, pick_mode=mode)
     rag = RagWorker(build_rag_agent(settings, path), timeout=limits.deadline_seconds - 5)
+    return rag, database
+
+
+def build_supervisor(settings: Settings | None = None, path: Path | None = None) -> Supervisor:
+    settings = settings or Settings.from_env()
+    path = path or index_path()
+    limits = budget_limits()
+    rag, database = build_workers(settings, path, limits)
     critic = tuned_config().get("critic") if settings.profile != "offline" else None
     verifier = verify = verify_min = None
     if settings.profile != "offline":
@@ -193,3 +201,30 @@ def build_supervisor(settings: Settings | None = None, path: Path | None = None)
         verify_min = tuned_config().get("verifier_min_score")  # graded (round 6)
     return Supervisor({"rag": rag, "database": database}, database.catalog, limits,
                       critic=critic, verifier=verifier, verify=verify, verify_min=verify_min)
+
+
+def controller_model_name() -> str:
+    """Experiment A controller: the existing 14B judge model unless CHAP12_CONTROLLER_MODEL."""
+    return os.getenv("CHAP12_CONTROLLER_MODEL") or str(
+        tuned_config().get("judge_model") or "qwen2.5:14b")
+
+
+def build_single_agent(settings: Settings | None = None, path: Path | None = None,
+                       controller: Any | None = None,
+                       workers: dict[str, Any] | None = None) -> SingleAgent:
+    """Experiment A: the same Workers, limits and deadline, routed by a tool-calling model.
+
+    Pass the Supervisor's `workers` to share the very same Worker objects (evaluation)."""
+    settings = settings or Settings.from_env()
+    path = path or index_path()
+    limits = budget_limits()
+    if workers is None:
+        rag, database = build_workers(settings, path, limits)
+        workers = {"rag": rag, "database": database}
+    if controller is None:
+        name = controller_model_name()
+        if is_openrouter(name):
+            raise ValueError("experiment A controller runs on local Ollama only")
+        controller = OllamaToolChat(settings.ollama_url, name)
+    return SingleAgent(workers, controller, limits,
+                       max_tool_calls=int(os.getenv("CHAP12_SINGLE_MAX_TOOL_CALLS", "4")))
