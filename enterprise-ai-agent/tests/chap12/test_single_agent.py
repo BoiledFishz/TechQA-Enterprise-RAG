@@ -154,6 +154,17 @@ def test_controller_timeout_is_a_timeout() -> None:
     assert run.response.status == "timeout"
 
 
+def test_a_failed_run_publishes_nothing_it_already_got() -> None:
+    model = Scripted([call("rag_answer", query="q"), final()], delay=0.25)
+    run = go(agent(model, rag=FakeWorker("rag", delay=0.2),
+                   limits=BudgetLimits(deadline_seconds=0.3)))
+    assert run.response.status == "timeout"
+    assert run.response.citations == [] and run.response.data_result is None
+    capped = go(agent(Scripted([call("rag_answer", query=f"q{i}") for i in range(6)]),
+                      max_tool_calls=2))
+    assert capped.response.status == "failed" and capped.response.citations == []
+
+
 def test_controller_outage_is_a_failure_not_a_refusal() -> None:
     run = go(agent(Scripted([DependencyUnavailable("down")])))
     assert run.response.status == "failed"

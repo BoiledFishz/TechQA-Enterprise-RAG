@@ -373,6 +373,10 @@ class SingleAgent:
         if use_data and db is not None and db.status in USEFUL | {"no_data"}:
             published.append(db)
         if failure is not None:
+            # Pre-registered: timeout / failure / call cap count as failures, so nothing that a
+            # Worker returned before the run failed is published (fixed after the smoke run).
+            published = []
+        if failure is not None:
             status = failure
         elif published:
             status = merge([r.status for r in published])
