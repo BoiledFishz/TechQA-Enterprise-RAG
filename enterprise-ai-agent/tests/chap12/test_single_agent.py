@@ -150,13 +150,22 @@ def test_model_can_withhold_a_result() -> None:
 
 
 def test_controller_timeout_is_a_timeout() -> None:
-    run = go(agent(Scripted([final()], delay=2), limits=BudgetLimits(deadline_seconds=0.3)))
+    run = go(agent(Scripted([final()], delay=2), controller_deadline=0.3))
     assert run.response.status == "timeout"
 
 
-def test_a_failed_run_publishes_nothing_it_already_got() -> None:
+def test_controller_time_is_off_the_worker_deadline() -> None:
+    # 0.5 s of controller time + 0.1 s of Worker time fits a 0.3 s Worker deadline.
     model = Scripted([call("rag_answer", query="q"), final()], delay=0.25)
-    run = go(agent(model, rag=FakeWorker("rag", delay=0.2),
+    run = go(agent(model, rag=FakeWorker("rag", delay=0.1),
+                   limits=BudgetLimits(deadline_seconds=0.3)))
+    assert run.response.status == "completed" and run.response.citations
+    assert run.controller.elapsed_ms >= 500
+
+
+def test_a_failed_run_publishes_nothing_it_already_got() -> None:
+    model = Scripted([call("rag_answer", query="q"), final()])
+    run = go(agent(model, rag=FakeWorker("rag", delay=0.4),
                    limits=BudgetLimits(deadline_seconds=0.3)))
     assert run.response.status == "timeout"
     assert run.response.citations == [] and run.response.data_result is None

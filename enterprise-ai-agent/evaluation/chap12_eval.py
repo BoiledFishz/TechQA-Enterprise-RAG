@@ -517,12 +517,14 @@ async def main_async(args: argparse.Namespace) -> None:
             "CHAP12_EVIDENCE_ORDER", "CHAP12_JUDGE_PROMPT", "CHAP12_EXPLAIN_REFUSAL",
             "CHAP12_DEADLINE_SECONDS", "CHAP12_OPENROUTER_RETRIES", "CHAP12_OPENROUTER_TIMEOUT",
             "CHAP12_ORACLE", "CHAP12_CONTROLLER_MODEL", "CHAP12_CONTROLLER_PROMPT",
-            "CHAP12_SINGLE_SHOW_GOAL", "CHAP12_SINGLE_MAX_TOOL_CALLS")},
+            "CHAP12_SINGLE_SHOW_GOAL", "CHAP12_SINGLE_MAX_TOOL_CALLS",
+            "CHAP12_CONTROLLER_DEADLINE_SECONDS")},
         "experiment_a": None if "single_tools" not in systems else {
             "controller_model": controller_model_name(),
             "prompt_version": agents["single_tools"].prompt_version,
             "task_type_visible": agents["single_tools"].with_goal,
-            "max_tool_calls": agents["single_tools"].max_tool_calls},
+            "max_tool_calls": agents["single_tools"].max_tool_calls,
+            "controller_deadline_seconds": agents["single_tools"].controller_deadline},
         "budget": budget_limits().model_dump(),
         "git_commit": git_commit(), "run_metadata": meta,
         "tasks_file_sha256": __import__("hashlib").sha256(

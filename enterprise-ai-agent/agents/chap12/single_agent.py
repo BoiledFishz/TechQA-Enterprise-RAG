@@ -6,10 +6,13 @@ The only difference from `Supervisor` is who routes and who merges:
   SingleAgent   a controller model sees the request and the tools, decides which tool to call,
                 how often (at most `max_tool_calls`), and which results to publish.
 
-Held equal: the Worker objects themselves, the TrustedContext, the BudgetLimits and the request
-deadline. The controller's own model calls are counted apart from the Worker budget (they do not
-use up the Workers' llm/tool caps), but its time runs against the same deadline; its calls and
-tokens are reported separately as the cost of this way of orchestrating.
+Held equal: the Worker objects themselves, the TrustedContext, the BudgetLimits and the Worker
+deadline. The controller's own model calls are counted apart from the Worker budget: they do not
+use up the Workers' llm/tool caps, and (amended 2026-12-10, see PLAN.md) their time does not run
+against the Worker deadline either — on a 6 GB GPU the 14B runs ~60% on CPU and two controller
+calls alone take most of 150 s. The controller has its own time cap
+(CHAP12_CONTROLLER_DEADLINE_SECONDS, default 150). Its calls, tokens and time are reported
+separately as the cost of this way of orchestrating; end-to-end latency includes them.
 
 Safety rules kept from the Supervisor:
   * Tools are offered only for Workers the TrustedContext allows; no tool at all -> zero calls
@@ -169,7 +172,7 @@ class ControllerUsage:
     calls: int = 0
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
-    elapsed_ms: float = 0
+    elapsed_ms: float = 0    # controller model time only (excluded from the Worker deadline)
     tool_calls: list[str] = field(default_factory=list)   # in call order, e.g. ["rag", "database"]
     invalid_calls: list[str] = field(default_factory=list)  # unknown tool / bad arguments
     finished: bool = False   # the model called final_answer
@@ -224,7 +227,8 @@ class SingleAgent:
     def __init__(self, workers: dict[str, Worker], controller: ToolChatModel,
                  limits: BudgetLimits | None = None, *, max_tool_calls: int = 4,
                  max_turns: int = 6, prompt_version: str | None = None,
-                 with_goal: bool | None = None) -> None:
+                 with_goal: bool | None = None,
+                 controller_deadline: float | None = None) -> None:
         self.workers, self.controller = workers, controller
         self.limits = limits or BudgetLimits()
         self.max_tool_calls, self.max_turns = max_tool_calls, max_turns
@@ -233,6 +237,8 @@ class SingleAgent:
         if self.prompt_version not in SYSTEM_PROMPTS:
             raise ValueError(f"unknown controller prompt {self.prompt_version}")
         self.with_goal = show_goal() if with_goal is None else with_goal
+        self.controller_deadline = controller_deadline if controller_deadline is not None else \
+            float(os.getenv("CHAP12_CONTROLLER_DEADLINE_SECONDS", "150"))
 
     async def run(self, request: AnalysisRequest, ctx: TrustedContext) -> SingleRun:
         run_id = uuid.uuid4().hex
@@ -265,16 +271,24 @@ class SingleAgent:
             {"role": "system", "content": SYSTEM_PROMPTS[self.prompt_version]},
             {"role": "user", "content": user_message(request, self.with_goal)}]
         plan: list[TaskSpec] = []
-        started = time.monotonic()
         try:
             for _turn in range(self.max_turns):
-                if budget.remaining() <= 0:
+                ctl_left = self.controller_deadline - usage.elapsed_ms / 1000
+                if budget.remaining() <= 0 or ctl_left <= 0:
                     failure = "timeout"
+                    event("controller", "timeout", "worker" if budget.remaining() <= 0
+                          else "controller")
                     break
                 usage.calls += 1
-                turn = await asyncio.wait_for(
-                    self.controller.chat(messages, tools, timeout=budget.remaining() + 0.5),
-                    timeout=budget.remaining() + 0.5)
+                t0 = time.monotonic()
+                try:
+                    turn = await asyncio.wait_for(
+                        self.controller.chat(messages, tools, timeout=ctl_left + 0.5),
+                        timeout=ctl_left + 0.5)
+                finally:
+                    spent = time.monotonic() - t0
+                    usage.elapsed_ms += spent * 1000
+                    budget.started += spent  # controller time is off the Worker clock
                 usage.add_tokens(turn.prompt_tokens, turn.completion_tokens)
                 messages.append({"role": "assistant", "content": turn.content,
                                  "tool_calls": [{"function": {"name": c.name,
@@ -360,7 +374,6 @@ class SingleAgent:
         except DependencyUnavailable as exc:
             failure = "failed"
             event("controller", "failed", str(exc))
-        usage.elapsed_ms = (time.monotonic() - started) * 1000
 
         if failure is None and usage.hit_cap:
             failure = "failed"  # pre-registered: hitting the call cap counts as a failure
