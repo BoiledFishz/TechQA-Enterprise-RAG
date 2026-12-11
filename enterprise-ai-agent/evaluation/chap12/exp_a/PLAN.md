@@ -143,3 +143,31 @@ CHAP12_SINGLE_SHOW_GOAL=0 CHAP12_CONTROLLER_PROMPT=<定稿版本> python -m eval
 代价（结论必须注明）：第 1 条等于把 Supervisor 的路由表写进单 Agent 提示词。任务类型本来是两边都能看到的输入，
 所以这样做公平；但此后两边剩下的差异主要是“模型合并结果、模型可能不遵守路由”和“多出的控制模型延迟”。
 运行：只跑 single_tools v2，与 `exp_a_tune_multi` 配对比较。
+
+### 2026-12-11 调参集 v2 结果（第 1 轮）
+
+结果目录 `exp_a_tune_v2`（本地），代码 930d911，与 `exp_a_tune_multi` 配对。
+
+| 题型 | multi | v1 | v2 | 只 multi 对 | 只 v2 对 |
+| --- | --- | --- | --- | --- | --- |
+| explain | 14 | 12 | 10 | 5 | 1 |
+| data | 30 | 16 | 29 | 1 | 0 |
+| explain_and_data | 14 | 3 | 1 | 13 | 0 |
+| 合计 | 58 | 31 | 40 | 19 | 1 |
+
+- data 题路由修好（漏调/多调 0）；explain 题有 6 次没调 rag_answer 就结束。
+- explain_and_data：模型自填的产品名（如 “IBM Content Navigator”）不在快照目录里，DB Worker 返回
+  invalid_input（至少 5 题 RAG 部分答对仍判错）；另有超时 8、失败 9。multi 由程序按目录匹配产品，没有这个问题。
+- final_answer 与工具同轮 31 次（多一轮控制模型调用，约 40 秒，是超时主因之一）；纯文本收尾 44 次。
+- 平均延迟 105 秒（v1 126、multi 50）；控制模型平均 76 秒/题。
+
+### 2026-12-11 调参第 2 轮登记：prompt v3（运行前登记）
+
+只改系统提示词与 db_query 的 product 字段描述（仅 v3 使用；v1/v2 的工具描述不变）。不改代码逻辑、Worker、预算、截止时间。
+
+1. explain_and_data 的 db_query 用 search_product_documents 且 product 留空，由 DB Worker 从问题识别产品
+   （与 Supervisor 的做法一致）；只有 Data request 给出产品时才填 product。product 字段描述同步改为此规则。
+2. explain 必须先调 rag_answer 再结束；第一轮只调工具，final_answer 只能在拿到工具结果后单独一轮调用。
+
+未做：把“与工具同轮的 final_answer”在代码里拒绝或让模型重来——属于改代码，不在登记允许范围内。
+运行：只跑 single_tools v3，与 `exp_a_tune_multi` 配对。之后剩 1 轮调参预算。

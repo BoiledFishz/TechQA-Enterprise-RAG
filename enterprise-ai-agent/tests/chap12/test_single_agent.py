@@ -242,3 +242,19 @@ def test_prompt_v2_is_selectable_and_v1_unchanged() -> None:
     model = Scripted([final()])
     go(agent(model, prompt_version="v2"))
     assert model.seen[0][0][0]["content"] == SYSTEM_PROMPTS["v2"]
+
+
+def test_prompt_v3_changes_only_the_product_description() -> None:
+    from agents.chap12.single_agent import SYSTEM_PROMPTS, tools_for
+    assert "leave product empty" in SYSTEM_PROMPTS["v3"]
+    assert tools_for("v1") is TOOLS and tools_for("v2") is TOOLS
+    v3 = tools_for("v3")
+    assert v3["rag"] == TOOLS["rag"]
+    old, new = TOOLS["database"]["function"], v3["database"]["function"]
+    assert new["parameters"]["properties"]["product"]["description"].startswith("Exact product")
+    assert old["parameters"]["properties"]["product"]["description"].startswith("Product name")
+    assert {k: v for k, v in new["parameters"]["properties"].items() if k != "product"} == \
+        {k: v for k, v in old["parameters"]["properties"].items() if k != "product"}
+    model = Scripted([final()])
+    go(agent(model, prompt_version="v3"))
+    assert model.seen[0][0][0]["content"] == SYSTEM_PROMPTS["v3"]

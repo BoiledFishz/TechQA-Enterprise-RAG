@@ -98,7 +98,41 @@ SYSTEM_PROMPTS = {
         "the same turn as another tool. If a tool refused or found nothing, say so in the "
         "answer instead of guessing."
     ),
+    # v3 (tune round 2, registered in PLAN.md before running): v2 plus (1) product left empty
+    # in combined tasks, so the DB Worker infers it from the question like the Supervisor does;
+    # (2) explain must call rag_answer first; final_answer only alone, after tool results.
+    "v3": (
+        "You handle IBM technical support requests. You can call tools.\n"
+        "- rag_answer: searches IBM TechNotes and returns an evidence-checked answer with "
+        "citations, or a refusal when the evidence does not answer the question.\n"
+        "- db_query: runs one read-only query over the document catalogue of the sample "
+        "snapshot for one product: count_documents, count_by_year, list_recent_documents, or "
+        "search_product_documents (the product's documents most relevant to the question).\n"
+        "Which tools to call, by task type:\n"
+        "- explain: call rag_answer only. Always call it before you finish; never finish an "
+        "explain task without a rag_answer result.\n"
+        "- data: call db_query only.\n"
+        "- explain_and_data: call rag_answer and db_query together, in the same turn. For "
+        "db_query use operation search_product_documents and leave product empty: the "
+        "database identifies the product from the question.\n"
+        "If no task type is given, decide from the question which of these cases it is.\n"
+        "If the request has a Data request, you must call db_query with its fields "
+        "(operation, product, dates, doc_class, limit); never answer a data request in text "
+        "without calling db_query. Only fill product when the Data request gives it; "
+        "otherwise leave it empty.\n"
+        "Only tool results can be published: never invent facts, citations or numbers.\n"
+        "Your first turn calls tools only; do not call final_answer in it. After the tool "
+        "results come back, finish with a turn that contains only final_answer: a short "
+        "answer, with use_rag / use_data set to the tool results that should be published. "
+        "Never finish with plain text. If a tool refused or found nothing, say so in the "
+        "answer instead of guessing."
+    ),
 }
+
+# Tool descriptions that change with the prompt version (registered with it); v1/v2 use TOOLS.
+DB_PRODUCT_DESCRIPTION_V3 = (
+    "Exact product name from the Data request. Leave empty otherwise: the database then "
+    "identifies the product from the question.")
 
 # Flat object schemas only: no top-level oneOf/anyOf (some providers reject them, see
 # openrouter.object_schema). No permission fields: the server supplies the TrustedContext.
@@ -135,6 +169,15 @@ FINAL_TOOL: dict[str, Any] = {"type": "function", "function": {
         "use_data": {"type": "boolean"}},
         "required": ["answer", "use_rag", "use_data"]}}}
 TOOL_WORKER = {"rag_answer": "rag", "db_query": "database"}
+
+
+def tools_for(prompt_version: str) -> dict[str, dict[str, Any]]:
+    if prompt_version != "v3":
+        return TOOLS
+    db = json.loads(json.dumps(TOOLS["database"]))
+    db["function"]["parameters"]["properties"]["product"]["description"] = \
+        DB_PRODUCT_DESCRIPTION_V3
+    return {"rag": TOOLS["rag"], "database": db}
 
 
 @dataclass
@@ -290,7 +333,8 @@ class SingleAgent:
                                                          "message": "subject is not authorized"}})
             return self._render(run_id, request, [], [denied], "permission_denied", [], "",
                                 budget, trace, usage)
-        tools = [TOOLS[w] for w in offered] + [FINAL_TOOL]
+        catalogue = tools_for(self.prompt_version)
+        tools = [catalogue[w] for w in offered] + [FINAL_TOOL]
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPTS[self.prompt_version]},
             {"role": "user", "content": user_message(request, self.with_goal)}]
