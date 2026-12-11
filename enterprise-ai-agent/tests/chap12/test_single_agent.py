@@ -233,3 +233,12 @@ def test_ollama_tool_chat_errors_become_dependency_unavailable() -> None:
         lambda r: httpx.Response(500)))
     with pytest.raises(DependencyUnavailable):
         asyncio.run(model.chat([], [], 5))
+
+
+def test_prompt_v2_is_selectable_and_v1_unchanged() -> None:
+    from agents.chap12.single_agent import SYSTEM_PROMPTS
+    assert "explain_and_data: call rag_answer and db_query together" in SYSTEM_PROMPTS["v2"]
+    assert "Task type" not in SYSTEM_PROMPTS["v1"] and "by task type" not in SYSTEM_PROMPTS["v1"]
+    model = Scripted([final()])
+    go(agent(model, prompt_version="v2"))
+    assert model.seen[0][0][0]["content"] == SYSTEM_PROMPTS["v2"]

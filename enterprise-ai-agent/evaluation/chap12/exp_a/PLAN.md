@@ -113,3 +113,33 @@ CHAP12_SINGLE_SHOW_GOAL=0 CHAP12_CONTROLLER_PROMPT=<定稿版本> python -m eval
 - 报告：端到端延迟（含控制模型时间）和控制模型时间单独列出，作为单 Agent 的代价；结论必须注明这一修订。
 - 另记：同一道题（M-tune-076）两次运行的控制模型行为不同（一次调用两个工具，一次直接结束），
   温度 0 下仍有不确定性，可能与 CPU/GPU 混合推理有关。结论里注明，不做处理。
+
+### 2026-12-10 调参集 v1 结果（multi 运行 1 次；single_tools v1）
+
+结果目录 `exp_a_tune_multi`、`exp_a_tune_v1`（本地）。代码 9e999a5。调参集结果只用于找问题，不作结论。
+
+| 题型 | multi | single_tools v1 | 只 multi 对 | 只 single 对 |
+| --- | --- | --- | --- | --- |
+| explain | 14/30 | 12/30 | 4 | 2 |
+| data | 30/30 | 16/30 | 14 | 0 |
+| explain_and_data | 14/30 | 3/30 | 11 | 0 |
+| 合计 | 58/90 | 31/90 | 29 | 2 |
+
+- 路由：data 题漏调 db_query 15 次（11 题直接文字作答判错）；explain 题多调 db_query 22 次。
+- 收尾：final_answer 只在 28/90 题被调用；41 题以纯文本结束；9 次 final_answer 与工具调用同轮。
+- 超时 21、失败 9；控制模型平均 97.5 秒/题；端到端平均延迟 126 秒（multi 50 秒）。
+
+### 2026-12-10 调参第 1 轮登记：prompt v2（运行前登记）
+
+只改控制器系统提示词（`SYSTEM_PROMPTS["v2"]`），不改工具、Worker、预算、截止时间。三处改动：
+
+1. 写明任务类型与工具的对应：explain 只调 rag_answer；data 只调 db_query；explain_and_data 同一轮同时调两者。
+   未给任务类型时（附加对照臂）由模型从问题判断。
+2. 有 Data request 时必须用其字段调用 db_query，不得直接文字作答。
+3. 必须以单独一轮的 final_answer 结束；不得以纯文本结束，不得与其他工具同轮。
+
+原因：v1 的差距主要来自路由错误和收尾格式，而不是合并或回答质量（纯 explain 题 14 对 12）。
+
+代价（结论必须注明）：第 1 条等于把 Supervisor 的路由表写进单 Agent 提示词。任务类型本来是两边都能看到的输入，
+所以这样做公平；但此后两边剩下的差异主要是“模型合并结果、模型可能不遵守路由”和“多出的控制模型延迟”。
+运行：只跑 single_tools v2，与 `exp_a_tune_multi` 配对比较。
