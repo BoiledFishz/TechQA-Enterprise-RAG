@@ -41,3 +41,17 @@ def test_timeout_stays_in_denominator(sample_index: Path) -> None:
         rows.append({"task_id": key, "score": score})
     for name in ("n_refuse", "correct"):
         assert metric(rows, name)["mean"] == 0.5
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    ("dependency_unavailable", False), ("timeout", False), (None, True)])
+def test_rag_worker_failure_hidden_by_partial(sample_index: Path, error: str | None,
+                                             expected: bool) -> None:
+    """A successful DB part makes the run "partial"; a failed RAG part is still no refusal."""
+    scorer = Scorer(sample_index, {"n": {"answerable": "N"}})
+    task = {"task_id": "n", "type": "explain_and_data"}
+    record: dict[str, Any] = {"status": "partial", "published": False, "error": error,
+                              "data": {"operation": "count_documents", "product_id": "absent",
+                                       "count": 0}}
+    score = scorer.score(task, record)
+    assert score["n_refuse"] is expected and score["rag_correct"] is expected

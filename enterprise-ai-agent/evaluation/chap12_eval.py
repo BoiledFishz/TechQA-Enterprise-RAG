@@ -263,7 +263,10 @@ class Scorer:
                 rag_ok = s["gold_cited"]
             else:
                 # Experiment A counts run failures as wrong, even when nothing was published.
-                failed = record.get("status") in {"failed", "timeout"} or record.get("hit_cap")
+                # A RAG Worker error is a failure too, also when a successful DB part turns
+                # the run status into "partial" (2026-12-12, M-sample-085/086).
+                failed = (record.get("status") in {"failed", "timeout"} or record.get("hit_cap")
+                          or record.get("error") is not None)
                 s["n_refuse"] = not failed and not record["published"]
                 rag_ok = s["n_refuse"]
             s["rag_correct"] = rag_ok
