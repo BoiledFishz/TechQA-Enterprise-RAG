@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from collections.abc import AsyncIterator
@@ -21,7 +22,10 @@ from typing import Any
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.shared.memory import create_connected_server_and_client_session
 
+from agents.chap12.contracts import TrustedContext
+from agents.chap12.mcp_db_server import build_server
 from tests.chap12.conftest import AGENT_ROOT, ALL_OPS
 
 TOKEN = "test-token-123"
@@ -63,6 +67,14 @@ def run(coro: Any) -> Any:
     return asyncio.run(asyncio.wait_for(coro, timeout=120))
 
 
+def audits(errlog: Any) -> list[dict[str, Any]]:
+    errlog.seek(0)
+    lines = [json.loads(line) for line in errlog if line.startswith('{"event": "mcp_db_call"')]
+    for line in lines:  # never the token or the raw arguments
+        assert TOKEN not in json.dumps(line) and "arguments" not in line
+    return lines
+
+
 def body(result: Any) -> dict[str, Any]:
     return json.loads(result.content[0].text)
 
@@ -90,8 +102,10 @@ def test_discovery_follows_the_credential(sample_index: Path) -> None:
 
 
 def test_normal_call_returns_the_worker_payload(sample_index: Path) -> None:
+    errlog = tempfile.TemporaryFile("w+")
+
     async def go() -> Any:
-        async with session(params(sample_index, credentials())) as s:
+        async with session(params(sample_index, credentials()), errlog) as s:
             return await s.call_tool("db_query", {"operation": "count_documents",
                                                   "product": "SSCRJU"})
     result = run(go())
@@ -100,6 +114,7 @@ def test_normal_call_returns_the_worker_payload(sample_index: Path) -> None:
     assert data["status"] == "completed" and data["data"]["product_id"] == "SSCRJU"
     assert isinstance(data["data"]["count"], int) and data["data"]["count"] > 0
     assert result.structuredContent == data
+    assert [(a["status"], a["category"]) for a in audits(errlog)] == [("completed", None)]
 
 
 def test_refusals(sample_index: Path) -> None:
@@ -128,28 +143,58 @@ def test_refusals(sample_index: Path) -> None:
     assert "data" not in body(scope)
     for refused in (op, widen):
         assert "data" not in (refused.structuredContent or {})
+    assert body(op)["error"]["category"] == "permission_denied"
+    assert body(widen)["error"]["category"] == "invalid_input"
     assert body(unknown)["error"]["category"] == "permission_denied"
-    errlog.seek(0)
-    audits = [json.loads(line) for line in errlog if line.startswith('{"event": "mcp_db_call"')]
-    assert {"subject": "mcp-tester", "operation": "count_documents"}.items() <= \
-        audits[0].items()
-    assert audits[0]["status"] == "permission_denied"
+    # Exactly one audit line per request, also for the ones the schema rejects.
+    assert [(a["tool"], a["operation"], a["status"], a["category"]) for a in audits(errlog)] == [
+        ("db_query", "count_documents", "permission_denied", "permission_denied"),
+        ("db_query", "count_by_year", "permission_denied", "permission_denied"),
+        ("db_query", "count_documents", "failed", "invalid_input"),
+        ("unknown", None, "permission_denied", "permission_denied")]
 
 
 def test_timeout_is_a_tool_error(sample_index: Path) -> None:
+    errlog = tempfile.TemporaryFile("w+")
+
     async def go() -> Any:
-        async with session(params(sample_index, credentials(), timeout="0.000001")) as s:
+        async with session(params(sample_index, credentials(), timeout="0.000001"), errlog) as s:
             return await s.call_tool("db_query", {"operation": "count_documents",
                                                   "product": "SSCRJU"})
     result = run(go())
     assert result.isError and body(result)["error"]["category"] == "timeout"
+    assert [(a["status"], a["category"]) for a in audits(errlog)] == [("timeout", "timeout")]
 
 
-@pytest.mark.parametrize("token", ["wrong-token", ""])
-def test_unknown_credential_refuses_to_start(sample_index: Path, token: str) -> None:
-    async def go() -> None:
-        async with session(params(sample_index, credentials(), token=token),
-                           tempfile.TemporaryFile("w+")):
-            pass
-    with pytest.raises(BaseException):  # noqa: B017 - the server exits before initialize
-        run(go())
+def test_handler_exception_is_audited_once(capsys: pytest.CaptureFixture[str]) -> None:
+    class Broken:
+        async def run(self, *args: Any) -> Any:
+            raise RuntimeError("boom")
+
+    ctx = TrustedContext.model_validate(json.loads(credentials())[
+        hashlib.sha256(TOKEN.encode()).hexdigest()])
+    server = build_server(Broken(), ctx)  # type: ignore[arg-type]
+
+    async def go() -> Any:
+        async with create_connected_server_and_client_session(server) as s:
+            return await s.call_tool("db_query", {"operation": "count_documents",
+                                                  "product": "SSCRJU"})
+    result = run(go())
+    assert result.isError and body(result)["error"]["category"] == "internal"
+    lines = [json.loads(x) for x in capsys.readouterr().err.splitlines()
+             if x.startswith('{"event": "mcp_db_call"')]
+    assert [(a["status"], a["category"]) for a in lines] == [("failed", "internal")]
+
+
+@pytest.mark.parametrize("token", ["wrong-token", None])
+def test_unknown_or_missing_credential_refuses_to_start(sample_index: Path,
+                                                        token: str | None) -> None:
+    p = params(sample_index, credentials(), token=token or "")
+    env = dict(p.env or {})
+    if token is None:
+        env.pop("CHAP12_MCP_TOKEN")
+    done = subprocess.run([p.command, *p.args], env=env, cwd=p.cwd, input=b"",
+                          capture_output=True, timeout=60, check=False)
+    assert done.returncode == 2
+    assert b"refusing to start" in done.stderr
+    assert done.stdout == b""

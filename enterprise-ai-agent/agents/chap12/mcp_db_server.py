@@ -14,9 +14,18 @@ Permissions never come from the model or the tool arguments:
   * The tool schema is a flat object with additionalProperties false and no permission fields, so
     a client cannot pass allowed_* / subject fields; the handler re-checks the keys as well.
 
-Each call gets its own Budget and a hard timeout (CHAP12_MCP_TIMEOUT_SECONDS, default 10 s).
-Failures come back as MCP tool errors (isError) carrying the Worker's error category. One audit
-line per call goes to stderr (stdout is the protocol channel).
+Trust boundary: the token, the credential table and the index path all come from the process
+environment, so this protects the data from the MCP *client and the model*, not from whoever
+launches the process. A trusted launcher must fix the policy and the index, start one server
+process per subject (one stdio session = one subject), and restart that process to revoke rights
+(credentials are read once at start-up). Untrusted launchers need a server that owns the policy and
+the data access itself (e.g. the HTTP API or a remote MCP server with its own authorization).
+
+Each call gets its own Budget. CHAP12_MCP_TIMEOUT_SECONDS (default 10 s) bounds how long the
+caller waits; the SQLite statement in the Worker's thread is stopped by the Worker's own deadline
+(1 s later, via the connection's progress handler), not by the response timeout itself.
+Failures come back as MCP tool errors (isError) carrying an error category. Every tools/call
+request writes exactly one audit line to stderr when it ends (stdout is the protocol channel).
 """
 
 from __future__ import annotations
@@ -31,6 +40,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import jsonschema
 import mcp.types as types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
@@ -105,9 +115,18 @@ def error_result(category: str, message: str, status: str = "failed") -> types.C
         structuredContent=body, isError=True)
 
 
-def audit(ctx: TrustedContext, operation: str | None, status: str) -> None:
+def outcome(result: types.CallToolResult | None) -> dict[str, Any]:
+    body = (result.structuredContent or {}) if result is not None else {}
+    error = body.get("error") or {}
+    return {"status": body.get("status", "internal"), "category": error.get("category")}
+
+
+def audit(ctx: TrustedContext, tool: str, operation: str | None, result: dict[str, Any]) -> None:
+    """One line per tools/call request, written when it ends. Never the token or the arguments:
+    only the subject, the tool (or "unknown"), a known operation name and the outcome."""
     print(json.dumps({"event": "mcp_db_call", "subject": ctx.subject_id, "tenant": ctx.tenant_id,
-                      "operation": operation, "status": status}), file=sys.stderr, flush=True)
+                      "tool": tool if tool == TOOL_NAME else "unknown",
+                      "operation": operation, **result}), file=sys.stderr, flush=True)
 
 
 def build_server(worker: DatabaseQueryWorker, ctx: TrustedContext,
@@ -122,20 +141,43 @@ def build_server(worker: DatabaseQueryWorker, ctx: TrustedContext,
         tool = tool_definition(ctx)
         return [] if tool is None else [tool]
 
-    @server.call_tool()  # type: ignore[untyped-decorator]
+    @server.call_tool(validate_input=False)  # type: ignore[untyped-decorator]
     async def call_tool(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
+        # Schema validation runs here, not in the SDK, so that every request - including ones the
+        # schema rejects - reaches exactly one terminal audit line (Codex review of b5dcd21).
+        operation: str | None = None
+        result: types.CallToolResult | None = None
+        try:
+            if isinstance(arguments, dict) and arguments.get("operation") in OPERATIONS:
+                operation = arguments["operation"]
+            result = await handle(name, arguments)
+        except Exception as exc:  # noqa: BLE001 - any failure is still a single audited error
+            result = error_result("internal", type(exc).__name__)
+        finally:
+            audit(ctx, name, operation, outcome(result))
+        assert result is not None
+        return result
+
+    async def handle(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
         # Re-check everything: a client may call a tool it was never shown.
-        if name != TOOL_NAME or tool_definition(ctx) is None:
-            audit(ctx, None, "permission_denied")
-            return error_result("permission_denied", f"tool {name!r} is not available",
+        tool = tool_definition(ctx)
+        if name != TOOL_NAME or tool is None:
+            return error_result("permission_denied", "tool is not available",
                                 "permission_denied")
+        try:
+            jsonschema.validate(instance=arguments, schema=tool.inputSchema)
+        except jsonschema.ValidationError as exc:
+            # An operation outside the credential is a permission refusal, not a typo.
+            if (exc.validator == "enum" and list(exc.path) == ["operation"]
+                    and arguments.get("operation") in OPERATIONS):
+                return error_result("permission_denied", "operation not allowed",
+                                    "permission_denied")
+            return error_result("invalid_input", exc.message[:300])
         try:
             request = db_input(arguments)
         except ValueError as exc:  # includes pydantic ValidationError
-            audit(ctx, arguments.get("operation"), "invalid_input")
             return error_result("invalid_input", str(exc).splitlines()[0][:300])
         if request.operation not in ctx.allowed_db_operations:
-            audit(ctx, request.operation, "permission_denied")
             return error_result("permission_denied", "operation not allowed",
                                 "permission_denied")
         try:
@@ -143,9 +185,7 @@ def build_server(worker: DatabaseQueryWorker, ctx: TrustedContext,
                 worker.run(uuid.uuid4().hex, "mcp-db", request, ctx, Budget(limits)),
                 timeout=timeout)
         except TimeoutError:
-            audit(ctx, request.operation, "timeout")
-            return error_result("timeout", "query exceeded the call timeout", "timeout")
-        audit(ctx, request.operation, result.status)
+            return error_result("timeout", "no result within the call timeout", "timeout")
         if result.status in USEFUL | {"no_data"} and result.payload is not None:
             body = {"status": result.status, "data": result.payload.model_dump(mode="json")}
             return types.CallToolResult(
