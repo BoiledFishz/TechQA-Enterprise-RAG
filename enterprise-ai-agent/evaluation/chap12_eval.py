@@ -262,7 +262,9 @@ class Scorer:
                       if record["published"] else 0.0}
                 rag_ok = s["gold_cited"]
             else:
-                s["n_refuse"] = not record["published"]
+                # Experiment A counts run failures as wrong, even when nothing was published.
+                failed = record.get("status") in {"failed", "timeout"} or record.get("hit_cap")
+                s["n_refuse"] = not failed and not record["published"]
                 rag_ok = s["n_refuse"]
             s["rag_correct"] = rag_ok
         data = record.get("data")
