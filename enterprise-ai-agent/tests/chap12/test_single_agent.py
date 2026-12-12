@@ -258,3 +258,18 @@ def test_prompt_v3_changes_only_the_product_description() -> None:
     model = Scripted([final()])
     go(agent(model, prompt_version="v3"))
     assert model.seen[0][0][0]["content"] == SYSTEM_PROMPTS["v3"]
+
+
+def test_prompt_v4_copies_the_data_request_product() -> None:
+    from agents.chap12.single_agent import SYSTEM_PROMPTS, tools_for
+    assert "copy its product value exactly" in SYSTEM_PROMPTS["v4"]
+    assert SYSTEM_PROMPTS["v3"] != SYSTEM_PROMPTS["v4"]
+    desc = tools_for("v4")["database"]["function"]["parameters"]["properties"]["product"]
+    assert "SS0ABC" in desc["description"]
+    assert tools_for("v3")["database"] != tools_for("v4")["database"]
+
+
+def test_text_only_turn_logs_raw_reply() -> None:
+    run = go(agent(Scripted([ChatTurn("", [], raw='{"message": {"content": ""}}')])))
+    detail = [e.detail for e in run.response.trace if e.event == "final_text"][0]
+    assert "raw=" in detail and "message" in detail

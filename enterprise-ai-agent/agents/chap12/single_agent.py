@@ -127,12 +127,45 @@ SYSTEM_PROMPTS = {
         "Never finish with plain text. If a tool refused or found nothing, say so in the "
         "answer instead of guessing."
     ),
+    # v4 (tune round 3, registered in PLAN.md before running): v3 with the Data-request product
+    # copied verbatim (IDs allowed); after v3 returned empty turns on 19 data tasks.
+    "v4": (
+        "You handle IBM technical support requests. You can call tools.\n"
+        "- rag_answer: searches IBM TechNotes and returns an evidence-checked answer with "
+        "citations, or a refusal when the evidence does not answer the question.\n"
+        "- db_query: runs one read-only query over the document catalogue of the sample "
+        "snapshot for one product: count_documents, count_by_year, list_recent_documents, or "
+        "search_product_documents (the product's documents most relevant to the question).\n"
+        "Which tools to call, by task type:\n"
+        "- explain: call rag_answer only. Always call it before you finish; never finish an "
+        "explain task without a rag_answer result.\n"
+        "- data: call db_query only.\n"
+        "- explain_and_data: call rag_answer and db_query together, in the same turn. For "
+        "db_query use operation search_product_documents and leave product empty: the "
+        "database identifies the product from the question.\n"
+        "If no task type is given, decide from the question which of these cases it is.\n"
+        "If the request has a Data request, you must call db_query with its fields "
+        "(operation, product, dates, doc_class, limit); never answer a data request in text "
+        "without calling db_query. Only fill product when the Data request gives it: copy its "
+        "product value exactly as written (it may be a product ID code such as SS0ABC). Otherwise "
+        "leave product empty.\n"
+        "Only tool results can be published: never invent facts, citations or numbers.\n"
+        "Your first turn calls tools only; do not call final_answer in it. After the tool "
+        "results come back, finish with a turn that contains only final_answer: a short "
+        "answer, with use_rag / use_data set to the tool results that should be published. "
+        "Never finish with plain text. If a tool refused or found nothing, say so in the "
+        "answer instead of guessing."
+    ),
 }
 
 # Tool descriptions that change with the prompt version (registered with it); v1/v2 use TOOLS.
 DB_PRODUCT_DESCRIPTION_V3 = (
     "Exact product name from the Data request. Leave empty otherwise: the database then "
     "identifies the product from the question.")
+DB_PRODUCT_DESCRIPTION_V4 = (
+    "The product exactly as given in the Data request (a product ID code such as SS0ABC, or a "
+    "name). Leave empty otherwise: the database then identifies the product from the "
+    "question.")
 
 # Flat object schemas only: no top-level oneOf/anyOf (some providers reject them, see
 # openrouter.object_schema). No permission fields: the server supplies the TrustedContext.
@@ -172,11 +205,12 @@ TOOL_WORKER = {"rag_answer": "rag", "db_query": "database"}
 
 
 def tools_for(prompt_version: str) -> dict[str, dict[str, Any]]:
-    if prompt_version != "v3":
+    descriptions = {"v3": DB_PRODUCT_DESCRIPTION_V3, "v4": DB_PRODUCT_DESCRIPTION_V4}
+    if prompt_version not in descriptions:
         return TOOLS
     db = json.loads(json.dumps(TOOLS["database"]))
     db["function"]["parameters"]["properties"]["product"]["description"] = \
-        DB_PRODUCT_DESCRIPTION_V3
+        descriptions[prompt_version]
     return {"rag": TOOLS["rag"], "database": db}
 
 
@@ -192,6 +226,7 @@ class ChatTurn:
     tool_calls: list[ToolCall]
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    raw: str = ""  # diagnostics only (logged for turns without tool calls); never read back
 
 
 class ToolChatModel(Protocol):
@@ -228,8 +263,10 @@ class OllamaToolChat:
                 if not isinstance(args, dict):
                     raise ValueError("tool arguments must be an object")
                 calls.append(ToolCall(str(fn["name"]), args))
+            raw = json.dumps({"message": message, "done_reason": body.get("done_reason"),
+                              "eval_count": body.get("eval_count")}, ensure_ascii=False)
             return ChatTurn(str(message.get("content") or ""), calls,
-                            body.get("prompt_eval_count"), body.get("eval_count"))
+                            body.get("prompt_eval_count"), body.get("eval_count"), raw[:2000])
         except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
             raise DependencyUnavailable(f"controller call failed ({self.name})") from exc
 
@@ -376,7 +413,8 @@ class SingleAgent:
                     # Plain text without final_answer: treated as the final answer; publishes
                     # whatever useful results exist (logged, counted in the report).
                     answer = turn.content
-                    event("controller", "final_text", "no final_answer call")
+                    event("controller", "final_text",
+                          "no final_answer call; raw=" + (turn.raw or repr(turn.content))[:270])
                     break
                 if len(usage.tool_calls) + len(work) > self.max_tool_calls:
                     usage.hit_cap = True

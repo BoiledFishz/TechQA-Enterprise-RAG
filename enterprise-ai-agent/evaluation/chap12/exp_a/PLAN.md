@@ -171,3 +171,28 @@ CHAP12_SINGLE_SHOW_GOAL=0 CHAP12_CONTROLLER_PROMPT=<定稿版本> python -m eval
 
 未做：把“与工具同轮的 final_answer”在代码里拒绝或让模型重来——属于改代码，不在登记允许范围内。
 运行：只跑 single_tools v3，与 `exp_a_tune_multi` 配对。之后剩 1 轮调参预算。
+
+### 2026-12-11 调参集 v3 结果（第 2 轮）
+
+结果目录 `exp_a_tune_v3`（本地），代码 50343be，与 `exp_a_tune_multi` 配对。
+
+| 题型 | multi | v1 | v2 | v3 | 只 multi 对 | 只 v3 对 |
+| --- | --- | --- | --- | --- | --- | --- |
+| explain | 14 | 12 | 10 | 13 | 3 | 2 |
+| data | 30 | 16 | 29 | 11 | 19 | 0 |
+| explain_and_data | 14 | 3 | 1 | 12 | 3 | 1 |
+| 合计 | 58 | 31 | 40 | 36 | 25 | 3 |
+
+- explain_and_data 修好（12 对 14，p = 0.63）；超时 3（v2 11）；final_answer 与工具同轮 2 次（v2 31）；平均延迟 96 秒。
+- 新退步：19 道 data 题控制模型只调用一次，返回空内容、无工具调用，按空答案结束。同样这些题 v2 都调了 db_query。
+  推测：v3 的 product 描述写“Data request 里的确切产品名”，而 Data request 给的是产品 ID，可能使 14B 生成的工具调用
+  无法被 Ollama 解析。未记录原始输出，无法确认。
+
+### 2026-12-11 调参第 3 轮（最后一轮）登记：prompt v4（运行前登记）
+
+- 提示词与 v3 只差一句：Data request 给出 product 时“照抄其值（可能是 SS0ABC 这类产品 ID 代码）”，否则留空。
+  db_query 的 product 字段描述同步改为“按 Data request 原样给出的产品（ID 代码或名称），否则留空”。
+  示例 ID 用虚构的 SS0ABC，不用调参集里的真实产品。
+- 另加只记录、不改行为的诊断：没有工具调用的那一轮，把 Ollama 原始回复（截断）写进 trace 事件 `final_text` 的 detail。
+- 定稿规则（本轮前写定）：评测集使用 v2、v3、v4 中调参集合计答对数最高的版本；并列时取路由错误更少的版本。
+  调参预算用完，此后不再修改提示词。
