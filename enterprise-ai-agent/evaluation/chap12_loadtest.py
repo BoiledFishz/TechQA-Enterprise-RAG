@@ -1,0 +1,281 @@
+"""Work B: load test for the Chap12 API (python -m evaluation.chap12_loadtest).
+
+Default mode ("sim") starts the real FastAPI app under uvicorn on 127.0.0.1 and drives it with
+closed-loop HTTP clients. The app runs the real Supervisor (planning, dispatch, deadline, merge)
+and real admission control; only the Workers are simulated:
+
+  * RAG Worker: holds one shared "GPU" slot for a service time drawn from a lognormal fitted to
+    Experiment A's measured multi-agent latency (median 12 s, mean 24 s), and respects the request
+    deadline while waiting for the GPU - like the 6 GB card, which runs one model call at a time.
+  * DB Worker: a few milliseconds, no GPU (SQLite templates).
+
+All times are multiplied by --time-scale (default 0.01: a 24 s request takes 0.24 s) so a full
+sweep runs in minutes; reported latencies are divided back to "real" seconds. What this measures
+is the service layer (queueing, admission, deadlines, HTTP), not model quality or real GPU
+behaviour. Mode "target" sends real requests to a running server for a small real measurement.
+
+For each admission configuration and client concurrency it reports: completed responses per
+minute and their latency P50/P95/P99 (status "completed": both parts answered in time), how many
+HTTP 200s came back degraded because a Worker hit the request deadline, and 429/503 counts.
+Clients are closed-loop and back off 30 real seconds after a 429.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import math
+import random
+import socket
+import statistics
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from agents.chap12.budget import Budget, BudgetLimits
+from agents.chap12.contracts import (
+    Citation,
+    DbPayload,
+    RagPayload,
+    TrustedContext,
+    WorkerResult,
+)
+from agents.chap12.db_worker import Catalog, Product
+from agents.chap12.supervisor import Supervisor
+from api.chap12_admission import AdmissionLimits
+from api.chap12_main import create_app, load_credentials
+
+HERE = Path(__file__).resolve().parent
+TOKEN = "loadtest-token"
+REAL_DEADLINE = 150.0          # Supervisor budget deadline in production (seconds)
+REAL_QUEUE_TIMEOUT = 30.0      # admission queue timeout default (seconds)
+MEDIAN, MEAN = 12.0, 24.0      # Experiment A multi latency on the sample split (seconds)
+SIGMA = math.sqrt(2 * math.log(MEAN / MEDIAN))
+CATALOG = Catalog([Product("SSCRJU", "IBM Streams")])
+BODY = {"query": "IBM Streams environment variable", "goal": "explain_and_data"}
+
+
+class SimWorker:
+    """Stands in for a Worker; the RAG one queues for the single simulated GPU."""
+
+    def __init__(self, name: str, gpu: asyncio.Semaphore, scale: float,
+                 rng: random.Random) -> None:
+        self.name, self.gpu, self.scale, self.rng = name, gpu, scale, rng
+
+    async def run(self, run_id: str, task_id: str, request: Any, ctx: TrustedContext,
+                  budget: Budget) -> WorkerResult:
+        def result(status: str, payload: Any = None, error: str | None = None) -> WorkerResult:
+            return WorkerResult.model_validate({
+                "run_id": run_id, "task_id": task_id, "worker": self.name, "status": status,
+                "payload": payload,
+                "error": None if error is None else {"category": error, "message": error}})
+        if self.name == "database":
+            await asyncio.sleep(0.005 * self.scale)
+            return result("completed", DbPayload(
+                operation="count_documents", product_name="IBM Streams", product_id="SSCRJU",
+                date_from=None, date_to=None, doc_class=None, metric="m", unit="documents",
+                count=3, snapshot="sim", query_template="count_documents"))
+        service = self.rng.lognormvariate(math.log(MEDIAN), SIGMA) * self.scale
+        if budget.remaining() <= 0:
+            return result("timeout", error="timeout")
+        try:
+            await asyncio.wait_for(self.gpu.acquire(), timeout=budget.remaining())
+        except TimeoutError:
+            return result("timeout", error="timeout")
+        try:
+            if service > budget.remaining():
+                await asyncio.sleep(max(budget.remaining(), 0.0))
+                return result("timeout", error="timeout")
+            await asyncio.sleep(service)
+        finally:
+            self.gpu.release()
+        return result("completed", RagPayload(
+            answer="Set it with streamtool.", confidence=0.5, rag_status="answered",
+            citations=[Citation(source_id="S1", doc_id="swg21996508",
+                                quote="streamtool setproperty")]))
+
+
+@dataclass
+class Cell:
+    config: str
+    clients: int
+    sent: int = 0
+    ok: int = 0           # HTTP 200 and status "completed": both parts answered in time
+    deadline: int = 0     # HTTP 200, but a Worker hit the request deadline (partial / timeout)
+    rejected: int = 0     # 429
+    queue_timeout: int = 0  # 503
+    other: int = 0
+    latencies: list[float] = field(default_factory=list)  # real seconds, completed only
+    wall: float = 0.0     # real seconds
+
+    def row(self) -> dict[str, Any]:
+        lat = sorted(self.latencies)
+
+        def pct(q: float) -> float | None:
+            return None if not lat else round(lat[min(len(lat) - 1, int(q * len(lat)))], 1)
+        return {"config": self.config, "clients": self.clients, "sent": self.sent,
+                "completed": self.ok, "degraded_deadline": self.deadline,
+                "rejected_429": self.rejected, "queue_timeout_503": self.queue_timeout,
+                "other": self.other,
+                "completed_per_min": round(60 * self.ok / self.wall, 2) if self.wall else None,
+                "p50_s": pct(0.50), "p95_s": pct(0.95), "p99_s": pct(0.99),
+                "mean_s": round(statistics.mean(lat), 1) if lat else None}
+
+
+async def drive(base: str, headers: dict[str, str], clients: int, duration: float,
+                scale: float, cell: Cell, body: dict[str, Any] | None = None,
+                backoff: float | None = None) -> None:
+    """Closed loop: each client sends its next request when the last one ends. After a 429 it
+    waits `backoff` real seconds (default: the Retry-After header)."""
+    stop = time.monotonic() + duration
+    async with httpx.AsyncClient(base_url=base, timeout=None,
+                                 limits=httpx.Limits(max_connections=clients + 4)) as c:
+        async def loop() -> None:
+            while time.monotonic() < stop:
+                t0 = time.monotonic()
+                r = await c.post("/v1/chap12/analyze", json=body or BODY, headers=headers)
+                elapsed = (time.monotonic() - t0) / scale
+                cell.sent += 1
+                if r.status_code == 200:
+                    if r.json().get("status") == "completed":
+                        cell.ok += 1
+                        cell.latencies.append(elapsed)
+                    else:
+                        cell.deadline += 1
+                elif r.status_code == 429:
+                    cell.rejected += 1
+                    wait = backoff if backoff is not None else float(
+                        r.headers.get("Retry-After", "1"))
+                    await asyncio.sleep(wait * scale)
+                elif r.status_code == 503:
+                    cell.queue_timeout += 1
+                else:
+                    cell.other += 1
+        started = time.monotonic()
+        await asyncio.gather(*(loop() for _ in range(clients)))
+        cell.wall = (time.monotonic() - started) / scale
+
+
+def make_factory(supervisor: Supervisor) -> Any:
+    return lambda: supervisor
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+async def run_sim(configs: dict[str, AdmissionLimits], levels: list[int], duration: float,
+                  scale: float, seed: int) -> list[dict[str, Any]]:
+    import uvicorn
+
+    rows = []
+    for name, limits in configs.items():
+        for clients in levels:
+            rng = random.Random(seed)
+            gpu = asyncio.Semaphore(1)
+            workers = {w: SimWorker(w, gpu, scale, rng) for w in ("rag", "database")}
+            supervisor = Supervisor(workers, CATALOG,  # type: ignore[arg-type]
+                                    BudgetLimits(deadline_seconds=REAL_DEADLINE * scale))
+            credentials = load_credentials(json.dumps({
+                hashlib.sha256(TOKEN.encode()).hexdigest(): {
+                    "subject_id": "load", "tenant_id": "t",
+                    "allowed_workers": ["rag", "database"],
+                    "allowed_db_operations": ["count_documents"],
+                    "allowed_product_ids": ["*"]}}))
+            app = create_app(make_factory(supervisor), credentials, limits)
+            port = free_port()
+            server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
+                                                   log_level="warning", lifespan="off"))
+            serving = asyncio.create_task(server.serve())
+            while not server.started:  # noqa: ASYNC110 - uvicorn exposes only a flag
+                await asyncio.sleep(0.01)
+            cell = Cell(name, clients)
+            try:
+                # Retry-After is computed from scaled times, so back off a real 30 s instead.
+                await drive(f"http://127.0.0.1:{port}", {"Authorization": f"Bearer {TOKEN}"},
+                            clients, duration * scale, scale, cell, backoff=REAL_QUEUE_TIMEOUT)
+            finally:
+                server.should_exit = True
+                await serving
+            rows.append(cell.row())
+            print(json.dumps(rows[-1]), flush=True)
+    return rows
+
+
+def sim_configs(scale: float, clients_max: int) -> dict[str, AdmissionLimits]:
+    unlimited = AdmissionLimits(max_inflight=10_000, max_queue=0,
+                                queue_timeout=REAL_QUEUE_TIMEOUT * scale, per_subject=10_000)
+    return {
+        "no_admission": unlimited,
+        "inflight1_queue4": AdmissionLimits(max_inflight=1, max_queue=4,
+                                            queue_timeout=REAL_QUEUE_TIMEOUT * scale,
+                                            per_subject=clients_max + 1),
+        "inflight2_queue4": AdmissionLimits(max_inflight=2, max_queue=4,
+                                            queue_timeout=REAL_QUEUE_TIMEOUT * scale,
+                                            per_subject=clients_max + 1),
+    }
+
+
+def markdown(rows: list[dict[str, Any]], meta: dict[str, Any]) -> str:
+    head = ("| 配置 | 并发客户端 | 发出 | 完整完成 | 超时降级 | 429 | 503 | 完成/分钟 | "
+            "P50 秒 | P95 秒 | P99 秒 |\n| --- | --- | --- | --- | --- | --- | --- | --- | "
+            "--- | --- | --- |\n")
+    body = "".join(
+        f"| {r['config']} | {r['clients']} | {r['sent']} | {r['completed']} | "
+        f"{r['degraded_deadline']} | {r['rejected_429']} | {r['queue_timeout_503']} | "
+        f"{r['completed_per_min']} | {r['p50_s']} | {r['p95_s']} | {r['p99_s']} |\n"
+        for r in rows)
+    return (f"# Chap12 API 压测（{meta['mode']}）\n\n```json\n{json.dumps(meta, indent=1)}\n```\n\n"
+            + head + body)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--mode", choices=["sim", "target"], default="sim")
+    parser.add_argument("--levels", default="1,2,4,8,16")
+    parser.add_argument("--duration", type=float, default=600.0,
+                        help="per cell, in real seconds (sim: scaled by --time-scale)")
+    parser.add_argument("--time-scale", type=float, default=0.01)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--target", default="http://127.0.0.1:8000")
+    parser.add_argument("--token", default=None, help="target mode: bearer token")
+    parser.add_argument("--output", type=Path, default=None)
+    args = parser.parse_args()
+    levels = [int(x) for x in args.levels.split(",") if x]
+    meta: dict[str, Any] = {"mode": args.mode, "levels": levels, "duration_real_s": args.duration,
+                            "seed": args.seed}
+    if args.mode == "sim":
+        meta |= {"time_scale": args.time_scale, "deadline_real_s": REAL_DEADLINE,
+                 "queue_timeout_real_s": REAL_QUEUE_TIMEOUT,
+                 "rag_service_lognormal": {"median_s": MEDIAN, "mean_s": MEAN},
+                 "gpu_slots": 1}
+        rows = asyncio.run(run_sim(sim_configs(args.time_scale, max(levels)), levels,
+                                   args.duration, args.time_scale, args.seed))
+    else:
+        if not args.token:
+            parser.error("--token is required in target mode")
+        rows = []
+        for clients in levels:
+            cell = Cell("target", clients)
+            asyncio.run(drive(args.target, {"Authorization": f"Bearer {args.token}"}, clients,
+                              args.duration, 1.0, cell))
+            rows.append(cell.row())
+            print(json.dumps(rows[-1]), flush=True)
+    out = args.output or HERE / "results" / "chap12" / f"loadtest_{args.mode}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "loadtest.json").write_text(json.dumps({"meta": meta, "rows": rows}, indent=1),
+                                       "utf-8")
+    (out / "loadtest.md").write_text(markdown(rows, meta), "utf-8")
+    print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

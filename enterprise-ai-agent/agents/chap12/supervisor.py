@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from agents.chap12 import planner
@@ -70,14 +71,20 @@ class Supervisor:
         self.verify = verify  # defaults for verifier_mode(); env CHAP12_VERIFIER overrides
         self.verify_min = verify_min  # graded minimum score (round 6)
 
-    async def run(self, request: AnalysisRequest, ctx: TrustedContext) -> FinalResponse:
+    async def run(self, request: AnalysisRequest, ctx: TrustedContext,
+                  on_event: Callable[[TraceEvent], None] | None = None) -> FinalResponse:
+        """`on_event` (Work B streaming) sees each trace event as it is recorded; it must not
+        block or raise. Without it, behaviour is unchanged."""
         run_id = uuid.uuid4().hex
         budget = Budget(self.limits)
         trace: list[TraceEvent] = []
 
         def event(node: str, name: str, detail: str = "") -> None:
-            trace.append(TraceEvent(at_ms=round(budget.elapsed_ms(), 2), node=node, event=name,
-                                    detail=detail))
+            item = TraceEvent(at_ms=round(budget.elapsed_ms(), 2), node=node, event=name,
+                              detail=detail)
+            trace.append(item)
+            if on_event is not None:
+                on_event(item)
 
         tasks = planner.plan(request)
         event("supervisor", "planned", ",".join(t.worker for t in tasks))
