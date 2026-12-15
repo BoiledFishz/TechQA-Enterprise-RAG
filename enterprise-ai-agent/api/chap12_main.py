@@ -1,12 +1,19 @@
 """Chap12 versioned API: POST /v1/chap12/analyze. The original api.main is untouched.
 
 Work B adds, without changing the analyze contract:
-  * admission control (api.chap12_admission): bounded concurrency and queue; overload -> 429,
-    queue wait timeout -> 503, both with Retry-After;
+  * admission control (api.chap12_admission): bounded concurrency and queue. Subject over its
+    limit -> 429; service full or queue wait timeout -> 503; all with Retry-After and `reason`;
   * POST /v1/chap12/analyze/stream: the same request as Server-Sent Events (queued, admitted,
     each trace event as it happens, then the final result). Progress is streamed, not answer
     tokens: the Workers do not generate token streams;
-  * GET /v1/chap12/stats: admission counters (authenticated; no subject data).
+  * GET /v1/chap12/stats: admission counters, for monitoring subjects only
+    (CHAP12_MONITOR_SUBJECTS="tenant/subject,..."; everyone else 403).
+
+Cancellation (revised after Codex review of 925613e): each request runs as one job task that
+owns its admission ticket. When the client goes away - plain POST or stream, queued or running -
+the job is cancelled; the Supervisor then cancels its Workers and waits for them, and only after
+that does the job give its place back. So a freed place never overlaps with old work still
+running (for asyncio Workers; a thread or external model call stops at its own deadline).
 
 Credentials are configured server-side in CHAP12_CREDENTIALS_JSON as
 {"<sha256 of bearer token>": {"subject_id": ..., "tenant_id": ..., "allowed_workers": [...],
@@ -23,10 +30,10 @@ from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
-from agents.chap12.contracts import AnalysisRequest, FinalResponse, TraceEvent, TrustedContext
+from agents.chap12.contracts import AnalysisRequest, FinalResponse, TrustedContext
 from api.chap12_admission import AdmissionController, AdmissionLimits, Overloaded, QueueTimeout
 
 HEARTBEAT_SECONDS = 15.0
@@ -34,6 +41,26 @@ HEARTBEAT_SECONDS = 15.0
 
 def sse(event: str, data: Any) -> bytes:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+
+
+def monitor_subjects(raw: str | None = None) -> set[tuple[str, str]]:
+    text = raw if raw is not None else os.getenv("CHAP12_MONITOR_SUBJECTS", "")
+    pairs = set()
+    for item in text.split(","):
+        if item.strip():
+            tenant, _, subject = item.strip().partition("/")
+            pairs.add((tenant, subject))
+    return pairs
+
+
+async def client_gone(request: Request) -> None:
+    """Return when the ASGI server reports that the client disconnected. The body has already
+    been read by FastAPI, so the next message is http.disconnect (sent by uvicorn when the
+    connection drops, by test transports once the response is complete)."""
+    while True:
+        message = await request.receive()
+        if message["type"] == "http.disconnect":
+            return
 
 
 def load_credentials(raw: str | None = None) -> dict[str, TrustedContext]:
@@ -44,20 +71,18 @@ def load_credentials(raw: str | None = None) -> dict[str, TrustedContext]:
 
 def create_app(supervisor_factory: Callable[[], Any] | None = None,
                credentials: dict[str, TrustedContext] | None = None,
-               admission: AdmissionLimits | None = None) -> FastAPI:
+               admission: AdmissionLimits | None = None,
+               monitors: set[tuple[str, str]] | None = None) -> FastAPI:
     app = FastAPI(title="Chap12 Supervisor-Worker", version="chap12-v1")
     state: dict[str, Any] = {}
     gate = AdmissionController(admission or AdmissionLimits.from_env())
     app.state.admission = gate
 
     @app.exception_handler(Overloaded)
-    async def overloaded(_: Request, exc: Overloaded) -> JSONResponse:
-        return JSONResponse({"detail": exc.reason}, status_code=429,
-                            headers={"Retry-After": str(exc.retry_after)})
-
     @app.exception_handler(QueueTimeout)
-    async def queue_timeout(_: Request, exc: QueueTimeout) -> JSONResponse:
-        return JSONResponse({"detail": "queue wait timeout"}, status_code=503,
+    async def rejected(_: Request, exc: Overloaded | QueueTimeout) -> JSONResponse:
+        return JSONResponse({"detail": str(exc), "reason": exc.reason},
+                            status_code=exc.http_status,
                             headers={"Retry-After": str(exc.retry_after)})
 
     def supervisor() -> Any:
@@ -83,72 +108,99 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    def subject(ctx: TrustedContext) -> tuple[str, str]:
+        return (ctx.tenant_id, ctx.subject_id)
+
     @app.post("/v1/chap12/analyze", response_model=FinalResponse)
-    async def analyze(request: AnalysisRequest,
-                      ctx: Annotated[TrustedContext, Depends(context)]) -> FinalResponse:
-        async with gate.slot(ctx.subject_id):
-            result: FinalResponse = await supervisor().run(request, ctx)
-        return result
+    async def analyze(request: AnalysisRequest, http_request: Request,
+                      ctx: Annotated[TrustedContext, Depends(context)]) -> Any:
+        ticket = gate.reserve(subject(ctx))  # 429 / 503 at once if there is no place
+
+        async def execute() -> FinalResponse:
+            try:
+                await ticket.acquire()
+                result: FinalResponse = await supervisor().run(request, ctx)
+                return result
+            finally:
+                ticket.release()  # after the Supervisor has stopped its Workers
+
+        job = asyncio.create_task(execute())
+        gone = asyncio.create_task(client_gone(http_request))
+        try:
+            await asyncio.wait({job, gone}, return_when=asyncio.FIRST_COMPLETED)
+            if job.done():
+                return job.result()  # QueueTimeout -> 503 via the handler
+            # Client left while queued or running: stop the work; nobody reads the answer.
+            job.cancel()
+            await asyncio.gather(job, return_exceptions=True)
+            return Response(status_code=499)
+        finally:
+            gone.cancel()
+            if not job.done():
+                job.cancel()  # this handler itself was cancelled; the job still cleans up
 
     @app.post("/v1/chap12/analyze/stream")
     async def analyze_stream(request: AnalysisRequest,
                              ctx: Annotated[TrustedContext, Depends(context)]
                              ) -> StreamingResponse:
-        # Overload is decided before the stream starts, so it is still a plain HTTP 429.
-        ticket = gate.reserve(ctx.subject_id)
+        # A request with no place is refused before the stream starts (plain 429 / 503).
+        ticket = gate.reserve(subject(ctx))
+        must_wait = gate.inflight >= gate.limits.max_inflight
+        outbox: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
 
-        async def events() -> AsyncIterator[bytes]:
-            queue: asyncio.Queue[TraceEvent] = asyncio.Queue()
-            run: asyncio.Task[Any] | None = None
+        async def execute() -> None:
             try:
-                if gate.inflight >= gate.limits.max_inflight:
-                    yield sse("queued", {"queued": gate.queued, "inflight": gate.inflight})
                 try:
                     wait = await ticket.acquire()
-                except QueueTimeout:
-                    yield sse("error", {"status": 503, "detail": "queue wait timeout"})
+                except QueueTimeout as exc:
+                    outbox.put_nowait(("error", {"status": 503, "reason": exc.reason,
+                                                 "retry_after": exc.retry_after}))
                     return
-                yield sse("admitted", {"queue_wait_ms": round(wait * 1000, 1)})
-                run = asyncio.create_task(
-                    supervisor().run(request, ctx, on_event=queue.put_nowait))
-                while True:
-                    getter = asyncio.ensure_future(queue.get())
-                    done, _ = await asyncio.wait({getter, run}, timeout=HEARTBEAT_SECONDS,
-                                                 return_when=asyncio.FIRST_COMPLETED)
-                    if getter in done:
-                        yield sse("trace", getter.result().model_dump(mode="json"))
-                        continue
-                    getter.cancel()
-                    if run in done:
-                        while not queue.empty():
-                            yield sse("trace", queue.get_nowait().model_dump(mode="json"))
-                        error = run.exception()
-                        if error is not None:
-                            yield sse("error", {"status": 500, "detail": type(error).__name__})
-                        else:
-                            yield sse("result", run.result().model_dump(mode="json"))
-                        return
-                    yield b": keep-alive\n\n"
+                outbox.put_nowait(("admitted", {"queue_wait_ms": round(wait * 1000, 1)}))
+                result = await supervisor().run(
+                    request, ctx,
+                    on_event=lambda ev: outbox.put_nowait(("trace", ev.model_dump(mode="json"))))
+                outbox.put_nowait(("result", result.model_dump(mode="json")))
+            except Exception as exc:  # noqa: BLE001 - reported in the stream
+                outbox.put_nowait(("error", {"status": 500, "reason": "internal",
+                                             "detail": type(exc).__name__}))
             finally:
-                # Finished, failed, or client gone: stop the work and give the place back.
-                # Release before awaiting anything: a second cancellation while awaiting in
-                # this block would otherwise skip the release and leak the slot.
-                if run is not None and not run.done():
-                    run.cancel()
-                ticket.release()
-                if run is not None:
-                    await asyncio.gather(run, return_exceptions=True)
+                ticket.release()  # after the Supervisor has stopped its Workers
+                outbox.put_nowait(None)
 
-        # The background release also covers a client that leaves before the body starts
-        # (then the generator never runs); release() is idempotent.
+        job = asyncio.create_task(execute())
+
+        async def events() -> AsyncIterator[bytes]:
+            try:
+                if must_wait:
+                    yield sse("queued", {})
+                while True:
+                    try:
+                        item = await asyncio.wait_for(outbox.get(), timeout=HEARTBEAT_SECONDS)
+                    except TimeoutError:
+                        yield b": keep-alive\n\n"
+                        continue
+                    if item is None:
+                        return
+                    yield sse(*item)
+            finally:
+                job.cancel()  # client gone or stream over; the job releases its own place
+
+        # Also cancel if the body never started (client left at once). cancel() is harmless
+        # on a finished job.
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache",
                                           "X-Accel-Buffering": "no"},
-                                 background=BackgroundTask(ticket.release))
+                                 background=BackgroundTask(job.cancel))
+
+    allowed_monitors = monitors if monitors is not None else monitor_subjects()
 
     @app.get("/v1/chap12/stats")
-    async def stats(_: Annotated[TrustedContext, Depends(context)]) -> dict[str, object]:
-        return gate.stats()
+    async def stats(ctx: Annotated[TrustedContext, Depends(context)]) -> JSONResponse:
+        # Global, live load is operational data: only for monitoring subjects.
+        if subject(ctx) not in allowed_monitors:
+            raise HTTPException(403, "monitoring permission required")
+        return JSONResponse(gate.stats(), headers={"Cache-Control": "no-store"})
 
     return app
 

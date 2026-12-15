@@ -50,7 +50,8 @@ def test_full_queue_rejects_at_once() -> None:
         with pytest.raises(Overloaded) as err:
             async with g.slot("c"):
                 pass
-        assert err.value.reason == "queue full" and err.value.retry_after >= 1
+        assert err.value.reason == "queue_full" and err.value.http_status == 503
+        assert err.value.retry_after >= 1
         release.set()
         await asyncio.gather(first, second)
         assert g.counts["rejected_queue_full"] == 1 and (g.inflight, g.queued) == (0, 0)
@@ -63,7 +64,7 @@ def test_one_subject_cannot_take_every_place() -> None:
         started, release = asyncio.Event(), asyncio.Event()
         tasks = [asyncio.create_task(hold(g, "greedy", started, release)) for _ in range(2)]
         await started.wait()
-        with pytest.raises(Overloaded, match="per-subject"):
+        with pytest.raises(Overloaded, match="subject_limit"):
             async with g.slot("greedy"):
                 pass
         other = asyncio.create_task(hold(g, "polite", asyncio.Event(), release))
@@ -135,3 +136,30 @@ def test_limits_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (limits.max_inflight, limits.max_queue) == (3, 0)
     with pytest.raises(ValueError):
         AdmissionController(AdmissionLimits(max_inflight=0))
+
+
+def test_reservations_count_against_total_capacity_once() -> None:
+    """Codex P2: with 2 slots and no queue, two reservations that have not acquired yet must
+    both fit; the third is refused."""
+    async def go() -> None:
+        g = gate(max_inflight=2, max_queue=0, queue_timeout=5, per_subject=5)
+        a, b = g.reserve(("t", "a")), g.reserve(("t", "b"))
+        with pytest.raises(Overloaded, match="queue_full"):
+            g.reserve(("t", "c"))
+        await asyncio.gather(a.acquire(), b.acquire())
+        assert g.inflight == 2
+        a.release()
+        b.release()
+        assert (g.inflight, g.queued) == (0, 0)
+    asyncio.run(go())
+
+
+def test_subjects_are_keyed_by_tenant() -> None:
+    g = gate(max_inflight=1, max_queue=5, queue_timeout=5, per_subject=1)
+    first = g.reserve(("tenant-1", "ops"))
+    second = g.reserve(("tenant-2", "ops"))  # same subject id, other tenant: separate limit
+    with pytest.raises(Overloaded, match="subject_limit") as err:
+        g.reserve(("tenant-1", "ops"))
+    assert err.value.http_status == 429
+    first.release()
+    second.release()

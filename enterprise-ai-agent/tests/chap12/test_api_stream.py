@@ -39,7 +39,8 @@ def app_with(delay: float = 0.0, **limits: Any) -> Any:
     supervisor = Supervisor({"rag": FakeWorker("rag", delay=delay),
                              "database": FakeWorker("database", delay=delay)}, CATALOG,
                             BudgetLimits(deadline_seconds=30))
-    return create_app(lambda: supervisor, CREDENTIALS, AdmissionLimits(**limits))
+    return create_app(lambda: supervisor, CREDENTIALS, AdmissionLimits(**limits),
+                      monitors={("t", "alice")})
 
 
 def client(app: Any) -> httpx.AsyncClient:
@@ -85,24 +86,47 @@ def test_stream_and_plain_endpoints_need_credentials() -> None:
     assert asyncio.run(go()) == [401, 401, 401]
 
 
-def test_overload_is_429_with_retry_after_and_counted() -> None:
+def test_service_full_is_503_with_retry_after_and_counted() -> None:
     async def go() -> tuple[list[int], dict[str, Any], httpx.Response]:
         app = app_with(delay=0.3, max_inflight=1, max_queue=1, queue_timeout=5, per_subject=5)
         async with client(app) as c:
             calls = [c.post("/v1/chap12/analyze", json=BODY, headers=auth()) for _ in range(4)]
             responses = await asyncio.gather(*calls)
             stats = (await c.get("/v1/chap12/stats", headers=auth())).json()
-            rejected = next(r for r in responses if r.status_code == 429)
+            rejected = next(r for r in responses if r.status_code != 200)
             return sorted(r.status_code for r in responses), stats, rejected
     codes, stats, rejected = asyncio.run(go())
-    assert codes == [200, 200, 429, 429]  # 1 running + 1 queued, the rest turned away at once
+    assert codes == [200, 200, 503, 503]  # 1 running + 1 queued, the rest turned away at once
     assert int(rejected.headers["Retry-After"]) >= 1
+    assert rejected.json()["reason"] == "queue_full"
     assert stats["counts"]["admitted"] == 2 and stats["counts"]["rejected_queue_full"] == 2
     assert stats["inflight"] == 0 and stats["queued"] == 0
-    assert "alice" not in json.dumps(stats)
 
 
-def test_stream_overload_is_a_plain_429() -> None:
+def test_subject_over_its_limit_is_429() -> None:
+    async def go() -> list[httpx.Response]:
+        app = app_with(delay=0.3, max_inflight=1, max_queue=5, per_subject=1)
+        async with client(app) as c:
+            first = asyncio.create_task(c.post("/v1/chap12/analyze", json=BODY, headers=auth()))
+            await asyncio.sleep(0.05)
+            second = await c.post("/v1/chap12/analyze", json=BODY, headers=auth())
+            return [await first, second]
+    first, second = asyncio.run(go())
+    assert first.status_code == 200 and second.status_code == 429
+    assert second.json()["reason"] == "subject_limit" and int(second.headers["Retry-After"]) >= 1
+
+
+def test_stats_are_for_monitoring_subjects_only() -> None:
+    async def go() -> list[httpx.Response]:
+        async with client(app_with()) as c:
+            return [await c.get("/v1/chap12/stats", headers=auth(s)) for s in ("alice", "bob")]
+    monitor, other = asyncio.run(go())
+    assert monitor.status_code == 200 and monitor.headers["Cache-Control"] == "no-store"
+    assert other.status_code == 403
+    assert "alice" not in monitor.text and "bob" not in monitor.text
+
+
+def test_stream_overload_is_a_plain_503() -> None:
     async def go() -> list[int]:
         app = app_with(delay=0.3, max_inflight=1, max_queue=0, per_subject=5)
         async with client(app) as c:
@@ -110,7 +134,7 @@ def test_stream_overload_is_a_plain_429() -> None:
             await asyncio.sleep(0.05)
             second = await c.post("/v1/chap12/analyze/stream", json=BODY, headers=auth("bob"))
             return [(await first).status_code, second.status_code]
-    assert asyncio.run(go()) == [200, 429]
+    assert asyncio.run(go()) == [200, 503]
 
 
 def test_queued_stream_reports_queueing_then_runs() -> None:
@@ -124,6 +148,21 @@ def test_queued_stream_reports_queueing_then_runs() -> None:
             return [k for k, _ in parse(r.text)]
     kinds = asyncio.run(go())
     assert kinds[:2] == ["queued", "admitted"] and kinds[-1] == "result"
+
+
+def test_stream_queue_timeout_is_an_error_event_with_retry_hint() -> None:
+    async def go() -> list[tuple[str, Any]]:
+        app = app_with(delay=0.5, max_inflight=1, max_queue=2, queue_timeout=0.05, per_subject=5)
+        async with client(app) as c:
+            first = asyncio.create_task(c.post("/v1/chap12/analyze", json=BODY, headers=auth()))
+            await asyncio.sleep(0.05)
+            r = await c.post("/v1/chap12/analyze/stream", json=BODY, headers=auth("bob"))
+            await first
+            return parse(r.text)
+    events = asyncio.run(go())
+    assert [k for k, _ in events] == ["queued", "error"]
+    assert events[1][1]["status"] == 503 and events[1][1]["reason"] == "queue_timeout"
+    assert events[1][1]["retry_after"] >= 1
 
 
 def test_queue_timeout_is_503() -> None:

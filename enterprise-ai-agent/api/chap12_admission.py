@@ -5,12 +5,16 @@ on CPU on a 6 GB card), so letting every request in only makes all of them slowe
 the 150 s budget deadline. The controller admits at most `max_inflight` requests, lets at most
 `max_queue` wait, and turns everything else away at once:
 
-  * queue full                    -> Overloaded (HTTP 429, Retry-After)
-  * subject already at its limit  -> Overloaded (HTTP 429): one subject cannot fill the queue
-  * waited `queue_timeout` s      -> QueueTimeout (HTTP 503, Retry-After)
+  * subject already at its limit  -> Overloaded("subject_limit")  -> HTTP 429 (the caller sends
+                                     too much; RFC 6585)
+  * service full (all slots and queue places taken)
+                                  -> Overloaded("queue_full")     -> HTTP 503 (temporary overload
+                                     of the service as a whole; RFC 9110)
+  * waited `queue_timeout` s      -> QueueTimeout ("queue_timeout") -> HTTP 503
+All carry Retry-After and a stable `reason` field. Subjects are keyed by (tenant, subject).
 
-The slot is released however the request ends (result, error, client gone / cancellation).
-Counters are kept for /v1/chap12/stats; nothing about the subject is exposed there.
+The place is released however the request ends; callers release only after the work they
+started has stopped (see api.chap12_main). Counters feed /v1/chap12/stats (monitoring only).
 Single event loop only (one uvicorn worker process), which is how this service is run.
 """
 
@@ -29,9 +33,13 @@ class Overloaded(Exception):
     def __init__(self, reason: str, retry_after: int) -> None:
         super().__init__(reason)
         self.reason, self.retry_after = reason, retry_after
+        self.http_status = 429 if reason == "subject_limit" else 503
 
 
 class QueueTimeout(Exception):
+    reason = "queue_timeout"
+    http_status = 503
+
     def __init__(self, retry_after: int) -> None:
         super().__init__("queue wait timeout")
         self.retry_after = retry_after
@@ -60,7 +68,7 @@ class AdmissionController:
         self._slots = asyncio.Semaphore(self.limits.max_inflight)
         self.inflight = 0
         self.queued = 0
-        self._per_subject: Counter[str] = Counter()
+        self._per_subject: Counter[tuple[str, str]] = Counter()
         self.counts: Counter[str] = Counter()
         self._waits: deque[float] = deque(maxlen=1000)  # recent queue waits, seconds
 
@@ -68,22 +76,23 @@ class AdmissionController:
         """A rough hint: one queue-timeout's worth of time, at least 1 s."""
         return max(1, round(self.limits.queue_timeout))
 
-    def reserve(self, subject: str) -> Ticket:
-        """Decide at once whether the request may wait for a slot (raises Overloaded if not)."""
+    def reserve(self, subject: tuple[str, str]) -> Ticket:
+        """Decide at once whether the request may wait for a slot (raises Overloaded if not).
+        `subject` is (tenant_id, subject_id). Capacity is checked on total occupancy, so
+        reservations that have not acquired yet never count against free slots twice."""
         limits = self.limits
         if self._per_subject[subject] >= limits.per_subject:
             self.counts["rejected_subject"] += 1
-            raise Overloaded("per-subject limit reached", self.retry_after())
-        must_wait = self._slots.locked() or self.queued > 0
-        if must_wait and self.queued >= limits.max_queue:
+            raise Overloaded("subject_limit", self.retry_after())
+        if self.inflight + self.queued >= limits.max_inflight + limits.max_queue:
             self.counts["rejected_queue_full"] += 1
-            raise Overloaded("queue full", self.retry_after())
+            raise Overloaded("queue_full", self.retry_after())
         self._per_subject[subject] += 1
         self.queued += 1
         return Ticket(self, subject)
 
     @asynccontextmanager
-    async def slot(self, subject: str) -> AsyncIterator[float]:
+    async def slot(self, subject: tuple[str, str]) -> AsyncIterator[float]:
         """Reserve, wait for a slot and hold it for the block; yields the queue wait (s)."""
         ticket = self.reserve(subject)
         try:
@@ -109,7 +118,7 @@ class Ticket:
     """One reserved place: queued -> (acquire) in flight -> (release) gone. release() is
     idempotent and correct in every state, so callers can always call it in `finally`."""
 
-    def __init__(self, gate: AdmissionController, subject: str) -> None:
+    def __init__(self, gate: AdmissionController, subject: tuple[str, str]) -> None:
         self.gate, self.subject = gate, subject
         self.state = "queued"
         self.started = time.monotonic()

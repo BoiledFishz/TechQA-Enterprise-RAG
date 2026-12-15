@@ -38,6 +38,22 @@ from agents.chap12.verifier import verifier_mode
 PRIORITY = ("permission_denied", "timeout", "failed", "no_data")
 
 
+async def reap(handles: list[asyncio.Task[Any]]) -> None:
+    """Cancel tasks and wait until all of them have finished. A further cancellation of the
+    caller while waiting does not stop the wait; it is re-raised once the tasks are done."""
+    for handle in handles:
+        handle.cancel()
+    interrupted = False
+    while True:
+        try:
+            await asyncio.gather(*handles, return_exceptions=True)
+            break
+        except asyncio.CancelledError:
+            interrupted = True
+    if interrupted:
+        raise asyncio.CancelledError
+
+
 class Worker(Protocol):
     name: str
 
@@ -117,12 +133,16 @@ class Supervisor:
                 runnable[task.task_id] = asyncio.create_task(
                     worker.run(run_id, task.task_id, inputs[task.task_id], ctx, budget))
             if runnable:
-                done, pending = await asyncio.wait(runnable.values(),
-                                                   timeout=budget.remaining() + 0.5)
-                for task_handle in pending:
-                    task_handle.cancel()
+                try:
+                    done, pending = await asyncio.wait(runnable.values(),
+                                                       timeout=budget.remaining() + 0.5)
+                except BaseException:
+                    # Cancelled (e.g. the client left): stop every Worker this run started and
+                    # wait until they have stopped before the cancellation goes up.
+                    await reap(list(runnable.values()))
+                    raise
                 if pending:
-                    await asyncio.gather(*pending, return_exceptions=True)
+                    await reap(list(pending))
                 specs = {t.task_id: t for t in tasks}
                 for task_id, handle in runnable.items():
                     spec = specs[task_id]

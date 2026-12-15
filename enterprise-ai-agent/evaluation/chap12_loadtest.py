@@ -17,7 +17,7 @@ behaviour. Mode "target" sends real requests to a running server for a small rea
 For each admission configuration and client concurrency it reports: completed responses per
 minute and their latency P50/P95/P99 (status "completed": both parts answered in time), how many
 HTTP 200s came back degraded because a Worker hit the request deadline, and 429/503 counts.
-Clients are closed-loop and back off 30 real seconds after a 429.
+Clients are closed-loop and back off 30 real seconds after a 429 or 503.
 """
 
 from __future__ import annotations
@@ -107,8 +107,8 @@ class Cell:
     sent: int = 0
     ok: int = 0           # HTTP 200 and status "completed": both parts answered in time
     deadline: int = 0     # HTTP 200, but a Worker hit the request deadline (partial / timeout)
-    rejected: int = 0     # 429
-    queue_timeout: int = 0  # 503
+    rejected: int = 0     # 429: subject over its limit
+    queue_timeout: int = 0  # 503: service full (immediate) or queue wait timeout
     other: int = 0
     latencies: list[float] = field(default_factory=list)  # real seconds, completed only
     wall: float = 0.0     # real seconds
@@ -131,8 +131,7 @@ async def drive(base: str, headers: dict[str, str], clients: int, duration: floa
                 scale: float, cell: Cell, body: dict[str, Any] | None = None,
                 backoff: float | None = None) -> None:
     """Closed loop: each client sends its next request when the last one ends. After a 429 it
-    waits `backoff` real seconds (default: the Retry-After header)."""
-    stop = time.monotonic() + duration
+    waits `backoff` real seconds (default: the Retry-After header); likewise after a 503."""
     async with httpx.AsyncClient(base_url=base, timeout=None,
                                  limits=httpx.Limits(max_connections=clients + 4)) as c:
         async def loop() -> None:
@@ -147,16 +146,20 @@ async def drive(base: str, headers: dict[str, str], clients: int, duration: floa
                         cell.latencies.append(elapsed)
                     else:
                         cell.deadline += 1
-                elif r.status_code == 429:
-                    cell.rejected += 1
+                elif r.status_code in (429, 503):
+                    # 429: this subject over its limit; 503: service full or queue timeout.
+                    # Both ask the client to come back later, so both back off.
+                    if r.status_code == 429:
+                        cell.rejected += 1
+                    else:
+                        cell.queue_timeout += 1
                     wait = backoff if backoff is not None else float(
                         r.headers.get("Retry-After", "1"))
                     await asyncio.sleep(wait * scale)
-                elif r.status_code == 503:
-                    cell.queue_timeout += 1
                 else:
                     cell.other += 1
         started = time.monotonic()
+        stop = started + duration  # after client set-up (Codex: Windows init took 0.4-0.75 s)
         await asyncio.gather(*(loop() for _ in range(clients)))
         cell.wall = (time.monotonic() - started) / scale
 
