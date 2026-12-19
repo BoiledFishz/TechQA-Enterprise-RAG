@@ -20,4 +20,6 @@ def test_sim_sweep_produces_consistent_rows() -> None:
         assert r["other"] == 0 and r["completed"] > 0
     assert by["unlimited"]["rejected_429"] == by["unlimited"]["queue_timeout_503"] == 0
     assert by["tight"]["queue_timeout_503"] > 0  # three clients, one slot, no queue: 503
+    assert set(by["tight"]["reject_reasons"]) == {"queue_full"}
+    assert sum(by["tight"]["reject_reasons"].values()) == by["tight"]["queue_timeout_503"]
     assert "| tight | 3 |" in markdown(rows, {"mode": "sim"})

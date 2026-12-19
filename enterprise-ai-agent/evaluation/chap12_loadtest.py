@@ -31,6 +31,7 @@ import random
 import socket
 import statistics
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -108,8 +109,10 @@ class Cell:
     ok: int = 0           # HTTP 200 and status "completed": both parts answered in time
     deadline: int = 0     # HTTP 200, but a Worker hit the request deadline (partial / timeout)
     rejected: int = 0     # 429: subject over its limit
-    queue_timeout: int = 0  # 503: service full (immediate) or queue wait timeout
+    queue_timeout: int = 0  # 503: service full (immediate) or queue wait timeout; see reasons
     other: int = 0
+    reasons: Counter[str] = field(default_factory=Counter)   # 429/503 by response `reason`
+    statuses: Counter[str] = field(default_factory=Counter)  # body status of non-completed 200s
     latencies: list[float] = field(default_factory=list)  # real seconds, completed only
     wall: float = 0.0     # real seconds
 
@@ -121,7 +124,8 @@ class Cell:
         return {"config": self.config, "clients": self.clients, "sent": self.sent,
                 "completed": self.ok, "degraded_deadline": self.deadline,
                 "rejected_429": self.rejected, "queue_timeout_503": self.queue_timeout,
-                "other": self.other,
+                "other": self.other, "reject_reasons": dict(self.reasons),
+                "degraded_statuses": dict(self.statuses),
                 "completed_per_min": round(60 * self.ok / self.wall, 2) if self.wall else None,
                 "p50_s": pct(0.50), "p95_s": pct(0.95), "p99_s": pct(0.99),
                 "mean_s": round(statistics.mean(lat), 1) if lat else None}
@@ -145,7 +149,10 @@ async def drive(base: str, headers: dict[str, str], clients: int, duration: floa
                         cell.ok += 1
                         cell.latencies.append(elapsed)
                     else:
+                        # In "sim" this can only be the RAG deadline; against a real service
+                        # check `degraded_statuses` (partial / no_data / timeout ...).
                         cell.deadline += 1
+                        cell.statuses[str(r.json().get("status"))] += 1
                 elif r.status_code in (429, 503):
                     # 429: this subject over its limit; 503: service full or queue timeout.
                     # Both ask the client to come back later, so both back off.
@@ -153,6 +160,10 @@ async def drive(base: str, headers: dict[str, str], clients: int, duration: floa
                         cell.rejected += 1
                     else:
                         cell.queue_timeout += 1
+                    try:
+                        cell.reasons[str(r.json().get("reason"))] += 1
+                    except ValueError:
+                        cell.reasons["unparsed"] += 1
                     wait = backoff if backoff is not None else float(
                         r.headers.get("Retry-After", "1"))
                     await asyncio.sleep(wait * scale)
