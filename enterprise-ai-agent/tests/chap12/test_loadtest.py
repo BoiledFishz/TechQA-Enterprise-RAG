@@ -78,7 +78,29 @@ def test_target_mode_preflight_and_task_cycling(tmp_path: Path) -> None:
             await task
 
     offline, _ = asyncio.run(go(FakeWorker))
-    assert any("no warm-up request called a model" in p for p in offline["problems"])
+    assert any("no model call" in p for p in offline["problems"])
     real, cell = asyncio.run(go(Charging))
     assert real["problems"] == [] and real["stats"]["limits"]["max_inflight"] == 1
     assert cell.ok > 0 and set(cell.by_goal) <= {"explain", "data"}
+
+
+def test_preflight_rejects_each_bad_warmup_and_wrong_limits() -> None:
+    from evaluation.chap12_loadtest import parse_expect, preflight_problems
+
+    good = [{"goal": "explain", "http": 200, "status": "completed", "llm_calls": 3},
+            {"goal": "explain_and_data", "http": 200, "status": "partial", "llm_calls": 2},
+            {"goal": "data", "http": 200, "status": "completed", "llm_calls": 0}]
+    expect = parse_expect("max_inflight=1,max_queue=4,per_subject=5,queue_timeout_seconds=30")
+    limits = {"max_inflight": 1, "max_queue": 4, "per_subject": 5, "queue_timeout_seconds": 30.0}
+    assert preflight_problems(200, 200, limits, good, expect) == []
+    # Codex's counter-example: wrong limits, all three failed, one model call among them.
+    bad = [dict(r, status="failed", llm_calls=1 if i == 0 else 0) for i, r in enumerate(good)]
+    wrong = {"max_inflight": 2, "max_queue": 0, "per_subject": 1, "queue_timeout_seconds": 999}
+    problems = preflight_problems(200, 200, wrong, bad, expect)
+    assert sum("limit" in p for p in problems) == 4
+    assert sum("status failed" in p for p in problems) == 3
+    assert any("explain_and_data: no model call" in p for p in problems)
+    # a RAG warm-up without model calls fails even if the others are fine
+    offline = [dict(good[0], llm_calls=0)] + good[1:]
+    assert preflight_problems(200, 200, limits, offline, expect) == [
+        "warm-up explain: no model call (offline profile or wrong service?)"]

@@ -204,8 +204,48 @@ def load_bodies(path: Path, limit_per_type: int) -> list[dict[str, Any]]:
     return mixed
 
 
+RAG_GOALS = {"explain", "explain_and_data"}
+BAD_STATUSES = {"failed", "timeout", "permission_denied"}
+
+
+def parse_expect(text: str | None) -> dict[str, float]:
+    """"max_inflight=1,max_queue=4" -> {"max_inflight": 1.0, "max_queue": 4.0}"""
+    out: dict[str, float] = {}
+    for item in (text or "").split(","):
+        if item.strip():
+            key, _, value = item.partition("=")
+            out[key.strip()] = float(value)
+    return out
+
+
+def preflight_problems(health: int, stats_status: int, limits: dict[str, Any] | None,
+                       runs: list[dict[str, Any]], expect: dict[str, float]) -> list[str]:
+    """Every warm-up must succeed on its own, and the live limits must be the expected ones
+    (Codex review of b4f22fc: one model call among three failed warm-ups passed before)."""
+    problems = []
+    if health != 200:
+        problems.append(f"/healthz returned {health}")
+    if stats_status != 200:
+        problems.append(f"/stats returned {stats_status}: token must be a monitoring subject")
+    for key, want in expect.items():
+        got = (limits or {}).get(key)
+        if got is None or float(got) != want:
+            problems.append(f"limit {key} is {got}, expected {want:g}")
+    if not runs:
+        problems.append("no warm-up request")
+    for run in runs:
+        where = f"warm-up {run['goal']}"
+        if run["http"] != 200:
+            problems.append(f"{where}: HTTP {run['http']}")
+        elif run["status"] in BAD_STATUSES or run["status"] is None:
+            problems.append(f"{where}: status {run['status']}")
+        if run["goal"] in RAG_GOALS and not (run["llm_calls"] or 0) > 0:
+            problems.append(f"{where}: no model call (offline profile or wrong service?)")
+    return problems
+
+
 async def preflight(base: str, headers: dict[str, str], bodies: list[dict[str, Any]],
-                    warmup: int) -> dict[str, Any]:
+                    warmup: int, expect: dict[str, float] | None = None) -> dict[str, Any]:
     """Check the real service before timing anything: it answers, it is the configuration we
     think it is, and it really calls models (not the offline profile, not refused by limits)."""
     async with httpx.AsyncClient(base_url=base, timeout=None) as c:
@@ -221,17 +261,11 @@ async def preflight(base: str, headers: dict[str, str], bodies: list[dict[str, A
                          "status": data.get("status"),
                          "llm_calls": (data.get("usage") or {}).get("llm_calls"),
                          "seconds": round(time.monotonic() - t0, 1)})
-    problems = []
-    if health != 200:
-        problems.append(f"/healthz returned {health}")
-    if stats.status_code != 200:
-        problems.append(f"/stats returned {stats.status_code}: token must be a monitoring subject")
-    if any(run["http"] != 200 for run in runs):
-        problems.append("a warm-up request was not HTTP 200")
-    if runs and not any((run["llm_calls"] or 0) > 0 for run in runs):
-        problems.append("no warm-up request called a model: offline profile or wrong service?")
-    return {"healthz": health, "stats": stats.json() if stats.status_code == 200 else None,
-            "warmup": runs, "problems": problems}
+    stats_body = stats.json() if stats.status_code == 200 else None
+    problems = preflight_problems(health, stats.status_code,
+                                  (stats_body or {}).get("limits"), runs, expect or {})
+    return {"healthz": health, "stats": stats_body, "warmup": runs, "expect": expect or {},
+            "problems": problems}
 
 
 async def final_stats(base: str, headers: dict[str, str]) -> Any:
@@ -332,6 +366,9 @@ def main() -> None:
     parser.add_argument("--warmup", type=int, default=3,
                         help="target mode: untimed requests that must succeed before timing")
     parser.add_argument("--label", default="target")
+    parser.add_argument("--expect-limits", default=None,
+                        help='target mode: e.g. "max_inflight=1,max_queue=4,per_subject=5,'
+                             'queue_timeout_seconds=30"; preflight fails on any mismatch')
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     levels = [int(x) for x in args.levels.split(",") if x]
@@ -349,7 +386,8 @@ def main() -> None:
             parser.error("--token is required in target mode")
         headers = {"Authorization": f"Bearer {args.token}"}
         bodies = load_bodies(args.tasks, args.limit_per_type) if args.tasks else [BODY]
-        check = asyncio.run(preflight(args.target, headers, bodies, args.warmup))
+        check = asyncio.run(preflight(args.target, headers, bodies, args.warmup,
+                                      parse_expect(args.expect_limits)))
         meta |= {"target": args.target, "label": args.label, "backoff_s": args.backoff,
                  "tasks": str(args.tasks) if args.tasks else "fixed single query",
                  "request_bodies": len(bodies), "preflight": check}
