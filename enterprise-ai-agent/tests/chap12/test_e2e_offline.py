@@ -37,7 +37,7 @@ def test_combined_request_runs_both_real_workers(supervisor) -> None:  # type: i
     keys = [r.key for r in result.data_result.rows]  # type: ignore[union-attr]
     assert keys[0] == "swg21996508" and set(keys) <= {"swg21996508", "swg27038498"}
     assert "[相关文档]" in result.answer
-    assert rag.status in {"completed", "partial"}
+    assert rag.status in {"completed", "partial"}, rag.error
     assert "swg21996508" in rag.payload.retrieved_doc_ids  # type: ignore[union-attr]
     assert all(c.quote for c in result.citations)
     assert result.usage.llm_calls == 0 and result.usage.db_queries == 1

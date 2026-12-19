@@ -1,0 +1,62 @@
+name: Chap12 offline
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chap12:
+    name: Chap12 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      AGENT_PROFILE: offline
+      PYTHONUTF8: "1"
+      NO_PROXY: localhost,127.0.0.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            enterprise-ai-agent/pyproject.toml
+      - name: Install shared RAG, Chap12 and MCP
+        run: python -m pip install -e . -e "./enterprise-ai-agent[dev,mcp]"
+      - name: Check dependencies
+        run: python -m pip check
+      - name: Run all Chap12 tests
+        working-directory: enterprise-ai-agent
+        run: python -m pytest tests/chap12 -ra --tb=short --junitxml=reports/chap12.xml
+      - name: Require MCP stdio tests and zero skips
+        working-directory: enterprise-ai-agent
+        shell: python
+        run: |
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse("reports/chap12.xml").findall(".//testcase")
+          mcp = [c for c in cases if c.get("classname", "").split(".")[-1] == "test_mcp_db_server"]
+          if not any(c.get("name") == "test_normal_call_returns_the_worker_payload" for c in mcp):
+              raise SystemExit("Missing MCP stdio end-to-end test")
+          skipped = [c.get("name") for c in cases if c.find("skipped") is not None]
+          if skipped:
+              raise SystemExit(f"Unexpected skipped tests: {skipped}")
+          print(f"{len(cases)} tests including {len(mcp)} MCP tests, no skips")
+      - name: Save JUnit results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chap12-${{ matrix.os }}
+          path: enterprise-ai-agent/reports/chap12.xml
+          retention-days: 14

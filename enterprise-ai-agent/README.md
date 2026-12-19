@@ -4,6 +4,21 @@
 固定版本 MiniLM 语义 Dense / Faiss + 全量 SQLite FTS5 BM25 + RRF + 有限候选 nomic 语义重排。
 保留 Rewrite、Parent 获取、Context Compression、引用逐字验证与 answer/sources/confidence 输出。
 
+## Chap12 离线测试与 CI
+
+使用 Python 3.12，在仓库根目录执行以下命令。测试使用仓库内的 TechQA 样本、临时 SQLite 索引和本机回环连接，无需全量语料或模型服务。
+
+```sh
+python -m pip install -e . -e "./enterprise-ai-agent[dev,mcp]"
+python -m pip check
+cd enterprise-ai-agent
+python -m pytest tests/chap12 -ra --tb=short --junitxml=reports/chap12.xml
+```
+
+运行前将 `AGENT_PROFILE` 设为 `offline`。共享包由根目录安装。仅把 `src` 加入搜索路径会绕过共享包的依赖安装。离线 RAG 也会在证据压缩时加载 `langchain-text-splitters`，子项目显式声明该运行依赖。
+
+[Chap12 工作流](../.github/workflows/chap12.yml) 在 Linux 和 Windows 上跑全量测试，检查 MCP stdio 正常调用测试确实执行，任何跳过都会让任务失败。两端分别保留 JUnit 报告 14 天。
+
 ## 获取全量官方数据
 
 先按父目录 README 创建 Python 3.12 环境并安装 `.[dev,api,semantic]`。从父目录执行：

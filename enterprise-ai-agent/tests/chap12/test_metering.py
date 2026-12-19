@@ -24,7 +24,8 @@ def test_every_sql_statement_is_counted_per_worker(sample_index: Path,
     result = asyncio.run(sup.run(AnalysisRequest(
         query="Streams jobs do not inherit environment variables from .bashrc"), context()))
     rag, db = result.worker_results
-    assert rag.usage.sql_statements > 0 and db.usage.sql_statements > 0
+    assert rag.usage.sql_statements > 0, rag.error
+    assert db.usage.sql_statements > 0, db.error
     assert result.usage.sql_statements == rag.usage.sql_statements + db.usage.sql_statements
 
 
