@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import itertools
 import json
 import math
 import random
@@ -114,6 +115,7 @@ class Cell:
     reasons: Counter[str] = field(default_factory=Counter)   # 429/503 by response `reason`
     statuses: Counter[str] = field(default_factory=Counter)  # body status of non-completed 200s
     latencies: list[float] = field(default_factory=list)  # real seconds, completed only
+    by_goal: dict[str, list[float]] = field(default_factory=dict)  # completed, per task type
     wall: float = 0.0     # real seconds
 
     def row(self) -> dict[str, Any]:
@@ -128,26 +130,34 @@ class Cell:
                 "degraded_statuses": dict(self.statuses),
                 "completed_per_min": round(60 * self.ok / self.wall, 2) if self.wall else None,
                 "p50_s": pct(0.50), "p95_s": pct(0.95), "p99_s": pct(0.99),
-                "mean_s": round(statistics.mean(lat), 1) if lat else None}
+                "mean_s": round(statistics.mean(lat), 1) if lat else None,
+                "completed_by_goal": {
+                    goal: {"n": len(v), "p50_s": round(sorted(v)[len(v) // 2], 1),
+                           "p95_s": round(sorted(v)[min(len(v) - 1, int(0.95 * len(v)))], 1)}
+                    for goal, v in sorted(self.by_goal.items())}}
 
 
 async def drive(base: str, headers: dict[str, str], clients: int, duration: float,
-                scale: float, cell: Cell, body: dict[str, Any] | None = None,
+                scale: float, cell: Cell, bodies: list[dict[str, Any]] | None = None,
                 backoff: float | None = None) -> None:
     """Closed loop: each client sends its next request when the last one ends. After a 429 it
     waits `backoff` real seconds (default: the Retry-After header); likewise after a 503."""
     async with httpx.AsyncClient(base_url=base, timeout=None,
                                  limits=httpx.Limits(max_connections=clients + 4)) as c:
+        requests = itertools.cycle(bodies or [BODY])
+
         async def loop() -> None:
             while time.monotonic() < stop:
+                body = next(requests)
                 t0 = time.monotonic()
-                r = await c.post("/v1/chap12/analyze", json=body or BODY, headers=headers)
+                r = await c.post("/v1/chap12/analyze", json=body, headers=headers)
                 elapsed = (time.monotonic() - t0) / scale
                 cell.sent += 1
                 if r.status_code == 200:
                     if r.json().get("status") == "completed":
                         cell.ok += 1
                         cell.latencies.append(elapsed)
+                        cell.by_goal.setdefault(str(body.get("goal")), []).append(elapsed)
                     else:
                         # In "sim" this can only be the RAG deadline; against a real service
                         # check `degraded_statuses` (partial / no_data / timeout ...).
@@ -177,6 +187,57 @@ async def drive(base: str, headers: dict[str, str], clients: int, duration: floa
 
 def make_factory(supervisor: Supervisor) -> Any:
     return lambda: supervisor
+
+
+def load_bodies(path: Path, limit_per_type: int) -> list[dict[str, Any]]:
+    """Request bodies from a Chap12 task file, interleaved by type so every client mixes them."""
+    per_type: dict[str, list[dict[str, Any]]] = {}
+    for line in path.read_text("utf-8").splitlines():
+        if not line.strip():
+            continue
+        task = json.loads(line)
+        group = per_type.setdefault(task["type"], [])
+        if len(group) < limit_per_type:
+            group.append({k: task[k] for k in ("query", "goal", "data_request") if k in task}
+                         | {"query": task["query"][:4000]})
+    mixed = [b for row in itertools.zip_longest(*per_type.values()) for b in row if b]
+    return mixed
+
+
+async def preflight(base: str, headers: dict[str, str], bodies: list[dict[str, Any]],
+                    warmup: int) -> dict[str, Any]:
+    """Check the real service before timing anything: it answers, it is the configuration we
+    think it is, and it really calls models (not the offline profile, not refused by limits)."""
+    async with httpx.AsyncClient(base_url=base, timeout=None) as c:
+        health = (await c.get("/healthz")).status_code
+        stats = await c.get("/v1/chap12/stats", headers=headers)
+        runs = []
+        for body in bodies[:warmup]:
+            t0 = time.monotonic()
+            r = await c.post("/v1/chap12/analyze", json=body, headers=headers)
+            data = r.json() if r.headers.get("content-type", "").startswith(
+                "application/json") else {}
+            runs.append({"goal": body.get("goal"), "http": r.status_code,
+                         "status": data.get("status"),
+                         "llm_calls": (data.get("usage") or {}).get("llm_calls"),
+                         "seconds": round(time.monotonic() - t0, 1)})
+    problems = []
+    if health != 200:
+        problems.append(f"/healthz returned {health}")
+    if stats.status_code != 200:
+        problems.append(f"/stats returned {stats.status_code}: token must be a monitoring subject")
+    if any(run["http"] != 200 for run in runs):
+        problems.append("a warm-up request was not HTTP 200")
+    if runs and not any((run["llm_calls"] or 0) > 0 for run in runs):
+        problems.append("no warm-up request called a model: offline profile or wrong service?")
+    return {"healthz": health, "stats": stats.json() if stats.status_code == 200 else None,
+            "warmup": runs, "problems": problems}
+
+
+async def final_stats(base: str, headers: dict[str, str]) -> Any:
+    async with httpx.AsyncClient(base_url=base, timeout=30) as c:
+        r = await c.get("/v1/chap12/stats", headers=headers)
+        return r.json() if r.status_code == 200 else None
 
 
 def free_port() -> int:
@@ -260,7 +321,17 @@ def main() -> None:
     parser.add_argument("--time-scale", type=float, default=0.01)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--target", default="http://127.0.0.1:8000")
-    parser.add_argument("--token", default=None, help="target mode: bearer token")
+    parser.add_argument("--token", default=None,
+                        help="target mode: bearer token of a monitoring subject")
+    parser.add_argument("--tasks", type=Path, default=None,
+                        help="target mode: Chap12 task file to cycle through (default: one query)")
+    parser.add_argument("--limit-per-type", type=int, default=30)
+    parser.add_argument("--backoff", type=float, default=None,
+                        help="target mode: fixed client back-off after 429/503 (s); default "
+                             "Retry-After. Fix it when comparing server queue timeouts.")
+    parser.add_argument("--warmup", type=int, default=3,
+                        help="target mode: untimed requests that must succeed before timing")
+    parser.add_argument("--label", default="target")
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     levels = [int(x) for x in args.levels.split(",") if x]
@@ -276,13 +347,24 @@ def main() -> None:
     else:
         if not args.token:
             parser.error("--token is required in target mode")
+        headers = {"Authorization": f"Bearer {args.token}"}
+        bodies = load_bodies(args.tasks, args.limit_per_type) if args.tasks else [BODY]
+        check = asyncio.run(preflight(args.target, headers, bodies, args.warmup))
+        meta |= {"target": args.target, "label": args.label, "backoff_s": args.backoff,
+                 "tasks": str(args.tasks) if args.tasks else "fixed single query",
+                 "request_bodies": len(bodies), "preflight": check}
+        print(json.dumps(check, ensure_ascii=False), flush=True)
+        if check["problems"]:
+            raise SystemExit("preflight failed: " + "; ".join(check["problems"]))
         rows = []
         for clients in levels:
-            cell = Cell("target", clients)
-            asyncio.run(drive(args.target, {"Authorization": f"Bearer {args.token}"}, clients,
-                              args.duration, 1.0, cell))
+            cell = Cell(args.label, clients)
+            asyncio.run(drive(args.target, headers, clients, args.duration, 1.0, cell,
+                              bodies=bodies[args.warmup:] + bodies[:args.warmup],
+                              backoff=args.backoff))
             rows.append(cell.row())
             print(json.dumps(rows[-1]), flush=True)
+        meta["stats_after"] = asyncio.run(final_stats(args.target, headers))
     out = args.output or HERE / "results" / "chap12" / f"loadtest_{args.mode}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "loadtest.json").write_text(json.dumps({"meta": meta, "rows": rows}, indent=1),
