@@ -17,11 +17,38 @@ from agents.chap12.contracts import (
     WorkerResult,
 )
 from agents.chap12.db_worker import Catalog, Product
-from agents.chap12.supervisor import Supervisor, merge
+from agents.chap12.supervisor import Supervisor, merge, reap
 from tests.chap12.conftest import context
 
 STATES = ["completed", "partial", "no_data", "permission_denied", "timeout", "failed"]
 CATALOG = Catalog([Product("SSCRJU", "IBM Streams"), Product("SSFKSJ", "WebSphere MQ")])
+
+
+def test_reap_delays_recancellation_until_cleanup_finishes() -> None:
+    async def go() -> None:
+        ready, closing, finish, closed = (asyncio.Event() for _ in range(4))
+
+        async def worker() -> None:
+            ready.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                closing.set()
+                await finish.wait()
+                closed.set()
+
+        child = asyncio.create_task(worker())
+        await ready.wait()
+        parent = asyncio.create_task(reap([child]))
+        await closing.wait()
+        parent.cancel()
+        await asyncio.sleep(0)
+        finish.set()
+        with pytest.raises(asyncio.CancelledError):
+            await parent
+        assert child.done() and closed.is_set()
+
+    asyncio.run(asyncio.wait_for(go(), 3))
 
 
 def payload(worker: str, status: str = "completed") -> RagPayload | DbPayload:

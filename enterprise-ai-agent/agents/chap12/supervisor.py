@@ -43,10 +43,13 @@ async def reap(handles: list[asyncio.Task[Any]]) -> None:
     caller while waiting does not stop the wait; it is re-raised once the tasks are done."""
     for handle in handles:
         handle.cancel()
+    # Shield the same join on each retry. Cancelling gather itself would send another
+    # cancellation to Workers in the middle of their asynchronous cleanup.
+    joined = asyncio.gather(*handles, return_exceptions=True)
     interrupted = False
     while True:
         try:
-            await asyncio.gather(*handles, return_exceptions=True)
+            await asyncio.shield(joined)
             break
         except asyncio.CancelledError:
             interrupted = True

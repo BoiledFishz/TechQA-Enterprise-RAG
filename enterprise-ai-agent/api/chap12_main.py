@@ -170,6 +170,12 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
 
         job = asyncio.create_task(execute())
 
+        async def stop_job() -> None:
+            # Both the generator and the response background hook may run. Cancel only
+            # once, on the event loop that owns the task, even if cleanup is still pending.
+            if not job.done() and not job.cancelling():
+                job.cancel()
+
         async def events() -> AsyncIterator[bytes]:
             try:
                 if must_wait:
@@ -184,14 +190,14 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
                         return
                     yield sse(*item)
             finally:
-                job.cancel()  # client gone or stream over; the job releases its own place
+                await stop_job()
 
         # Also cancel if the body never started (client left at once). cancel() is harmless
         # on a finished job.
         return StreamingResponse(events(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache",
                                           "X-Accel-Buffering": "no"},
-                                 background=BackgroundTask(job.cancel))
+                                 background=BackgroundTask(stop_job))
 
     allowed_monitors = monitors if monitors is not None else monitor_subjects()
 

@@ -31,6 +31,7 @@ class Tracked:
 
     def __init__(self) -> None:
         self.active = self.max_active = self.started = self.cancelled = self.finished = 0
+        self.cleaned = 0
         self.release = asyncio.Event()
 
     async def run(self, run_id: str, task_id: str, request: Any, ctx: Any,
@@ -42,6 +43,8 @@ class Tracked:
             await self.release.wait()
         except asyncio.CancelledError:
             self.cancelled += 1
+            await asyncio.sleep(0.08)  # simulate an async close after a disconnect
+            self.cleaned += 1
             raise
         finally:
             self.active -= 1
@@ -133,6 +136,7 @@ def test_disconnect_while_running_cancels_the_worker_before_freeing_the_place() 
                     baseline = len(asyncio.all_tasks())
                 # no pending tasks pile up across rounds (Codex saw +1 Queue.get per round)
                 assert len(asyncio.all_tasks()) <= baseline
+            assert worker.cleaned == 6
             assert worker.cancelled == 6 and worker.finished == 0
             assert at_release == [0] * 6  # the place came back only after the Worker stopped
             assert worker.max_active == 1  # never two Workers at once with one slot
