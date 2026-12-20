@@ -1,0 +1,197 @@
+{
+ "meta": {
+  "mode": "target",
+  "levels": [
+   1,
+   2,
+   4
+  ],
+  "duration_real_s": 900.0,
+  "seed": 0,
+  "target": "http://127.0.0.1:8765",
+  "label": "qt30",
+  "backoff_s": 30.0,
+  "tasks": "evaluation\\chap12\\tune\\mixed_tasks.jsonl",
+  "request_bodies": 90,
+  "preflight": {
+   "healthz": 200,
+   "stats": {
+    "limits": {
+     "max_inflight": 1,
+     "max_queue": 4,
+     "queue_timeout_seconds": 30.0,
+     "per_subject": 5
+    },
+    "inflight": 0,
+    "queued": 0,
+    "counts": {
+     "admitted": 0,
+     "finished": 0,
+     "rejected_queue_full": 0,
+     "rejected_subject": 0,
+     "queue_timeouts": 0
+    },
+    "queue_wait_seconds_p95_recent": null
+   },
+   "warmup": [
+    {
+     "goal": "explain",
+     "http": 200,
+     "status": "timeout",
+     "llm_calls": 3,
+     "seconds": 195.6
+    },
+    {
+     "goal": "explain_and_data",
+     "http": 200,
+     "status": "partial",
+     "llm_calls": 4,
+     "seconds": 102.8
+    },
+    {
+     "goal": "data",
+     "http": 200,
+     "status": "completed",
+     "llm_calls": 0,
+     "seconds": 0.1
+    }
+   ],
+   "problems": []
+  },
+  "stats_after": {
+   "limits": {
+    "max_inflight": 1,
+    "max_queue": 4,
+    "queue_timeout_seconds": 30.0,
+    "per_subject": 5
+   },
+   "inflight": 0,
+   "queued": 0,
+   "counts": {
+    "admitted": 80,
+    "finished": 80,
+    "rejected_queue_full": 0,
+    "rejected_subject": 0,
+    "queue_timeouts": 57
+   },
+   "queue_wait_seconds_p95_recent": 16.906
+  }
+ },
+ "rows": [
+  {
+   "config": "qt30",
+   "clients": 1,
+   "sent": 25,
+   "completed": 16,
+   "degraded_deadline": 9,
+   "rejected_429": 0,
+   "queue_timeout_503": 0,
+   "other": 0,
+   "reject_reasons": {},
+   "degraded_statuses": {
+    "partial": 3,
+    "no_data": 6
+   },
+   "completed_per_min": 1.06,
+   "p50_s": 54.3,
+   "p95_s": 63.1,
+   "p99_s": 63.1,
+   "mean_s": 39.2,
+   "completed_by_goal": {
+    "data": {
+     "n": 5,
+     "p50_s": 0.1,
+     "p95_s": 0.1
+    },
+    "explain": {
+     "n": 6,
+     "p50_s": 59.9,
+     "p95_s": 63.1
+    },
+    "explain_and_data": {
+     "n": 5,
+     "p50_s": 56.6,
+     "p95_s": 62.5
+    }
+   }
+  },
+  {
+   "config": "qt30",
+   "clients": 2,
+   "sent": 44,
+   "completed": 20,
+   "degraded_deadline": 9,
+   "rejected_429": 0,
+   "queue_timeout_503": 15,
+   "other": 0,
+   "reject_reasons": {
+    "queue_timeout": 15
+   },
+   "degraded_statuses": {
+    "partial": 2,
+    "no_data": 7
+   },
+   "completed_per_min": 1.28,
+   "p50_s": 48.8,
+   "p95_s": 83.3,
+   "p99_s": 83.3,
+   "mean_s": 29.7,
+   "completed_by_goal": {
+    "data": {
+     "n": 10,
+     "p50_s": 0.1,
+     "p95_s": 0.1
+    },
+    "explain": {
+     "n": 9,
+     "p50_s": 52.8,
+     "p95_s": 69.4
+    },
+    "explain_and_data": {
+     "n": 1,
+     "p50_s": 83.3,
+     "p95_s": 83.3
+    }
+   }
+  },
+  {
+   "config": "qt30",
+   "clients": 4,
+   "sent": 65,
+   "completed": 12,
+   "degraded_deadline": 11,
+   "rejected_429": 0,
+   "queue_timeout_503": 42,
+   "other": 0,
+   "reject_reasons": {
+    "queue_timeout": 42
+   },
+   "degraded_statuses": {
+    "no_data": 9,
+    "partial": 2
+   },
+   "completed_per_min": 0.8,
+   "p50_s": 59.5,
+   "p95_s": 80.9,
+   "p99_s": 80.9,
+   "mean_s": 45.7,
+   "completed_by_goal": {
+    "data": {
+     "n": 4,
+     "p50_s": 0.1,
+     "p95_s": 14.7
+    },
+    "explain": {
+     "n": 3,
+     "p50_s": 59.5,
+     "p95_s": 80.9
+    },
+    "explain_and_data": {
+     "n": 5,
+     "p50_s": 62.9,
+     "p95_s": 80.0
+    }
+   }
+  }
+ ]
+}
