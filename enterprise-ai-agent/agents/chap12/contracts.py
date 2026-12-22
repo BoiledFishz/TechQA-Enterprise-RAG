@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-CONTRACT_VERSION = "chap12-v4"
+CONTRACT_VERSION = "chap12-v5"
 
 WorkerStatus = Literal["completed", "partial", "no_data", "permission_denied", "timeout", "failed"]
 WorkerName = Literal["rag", "database"]
@@ -98,6 +98,9 @@ class RagPayload(Strict):
     rag_status: str
     rewritten_query: str = ""
     retrieved_doc_ids: list[str] = Field(default_factory=list)
+    # v5: retrieval branches ("dense", "sparse") that broke while the other one still returned
+    # candidates. Not empty = the answer or the refusal rests on incomplete retrieval.
+    failed_branches: list[str] = Field(default_factory=list)
 
 
 ProductSource = Literal["explicit", "query_literal", "inferred", "model_pick", "rag_citation"]

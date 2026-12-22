@@ -12,6 +12,7 @@ result object and the Supervisor merges after both finish or the deadline cancel
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Any, Protocol
@@ -35,6 +36,7 @@ from agents.chap12.critic import MAX_REPLANS, critic_enabled, review
 from agents.chap12.db_worker import Catalog
 from agents.chap12.verifier import verifier_mode
 
+LOGGER = logging.getLogger(__name__)
 PRIORITY = ("permission_denied", "timeout", "failed", "no_data")
 
 
@@ -153,6 +155,9 @@ class Supervisor:
                         results[task_id] = self._synthetic(run_id, spec, "timeout", "timeout",
                                                            "cancelled at request deadline")
                     elif handle.exception() is not None:
+                        # The response carries only the type name; the cause is in the log.
+                        LOGGER.error("Worker crashed run=%s task=%s worker=%s", run_id, task_id,
+                                     spec.worker, exc_info=handle.exception())
                         results[task_id] = self._synthetic(
                             run_id, spec, "failed", "internal",
                             type(handle.exception()).__name__)
@@ -190,6 +195,7 @@ class Supervisor:
         try:
             found = await asyncio.to_thread(review, rag, db, products)
         except Exception as exc:  # the Critic must never break a result
+            LOGGER.exception("Critic failed run=%s", run_id)
             event("critic", "error", type(exc).__name__)
             return
         for finding in found.findings:

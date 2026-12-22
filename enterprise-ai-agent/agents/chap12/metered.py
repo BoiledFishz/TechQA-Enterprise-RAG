@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from rag.techqa.index import TechQAIndex
+from rag.techqa.index import TechQAIndex, tokens
 from rag.techqa.retrieval import TechQAReranker
 
 from agents.chap12.budget import CURRENT, charge, deadline_remaining
@@ -44,6 +46,24 @@ class MeteredIndex(TechQAIndex):
     def connect(self) -> Iterator[sqlite3.Connection]:
         with super().connect() as db, metered_connection(db) as metered:
             yield metered  # type: ignore[misc]
+
+    def match_expression(self, db: Any, query: str) -> str:
+        """The FTS5 expression that TechQAIndex.search builds inline (Project 1, not modified).
+
+        Kept identical so that a filtered search ranks like the unfiltered one;
+        tests/chap12/test_product_search.py compares the two orders."""
+        terms = Counter(tokens(query))
+        if not terms:
+            return ""
+        title_terms = set(tokens(query.splitlines()[0]))
+        count = int(self.manifest["document_count"])
+        weights = {}
+        for term in terms:
+            row = db.execute("SELECT doc FROM vocabulary WHERE term=?", (term,)).fetchone()
+            df = row[0] if row else max(10, count // 100)
+            weights[term] = math.log1p(count / (df + 1)) * (1.5 if term in title_terms else 1)
+        chosen = sorted(terms, key=lambda t: weights[t], reverse=True)[:24]
+        return " OR ".join('"' + term + '"' for term in chosen)
 
 
 class CountingReranker(TechQAReranker):
