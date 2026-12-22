@@ -758,3 +758,10 @@
 ## 2026-12-08 项目结束（用户 16:20 PT：“今天先把报告更新了，这个项目正式结束，然后按课程往下走”）
 - 给老师的报告（Docs：claude.ai/artifact/1hWvme9u7hgkgYaV9sc2ys）更新为 E1–E11：摘要、实验总览表（加 E10、E10b、拒答诊断、E5 人工、E11）、新增“检索之外的上限与线上大模型（E10、E10b）”“放宽拒答（E11）”两节、评分口径改为模型评审 + 人工核对、结论改为项目结束与后续方向、数据位置表补充新结果。数字均取自本文件记录与 `results/chap12/` 下的汇总文件。
 - 未执行：确认集（已无未使用的确认集）；8 道“标注待复核”题的标注修订（只列出，不改数据集）；PR #2 的 Review 与合并（由用户完成）。
+
+## 2026-12-21 架构审查后的缺陷修复（分支 `fix/arch-review-1221`，从 main `1fd49db` 开出）
+- 检索故障不再报成拒答：共享流水线把失败的检索分支变成空列表，Chap12 在 `ScopedRetriever` 记录分支失败。没有结果且有分支失败 → `failed`（`dependency_unavailable` 或 `budget_exhausted`）；只坏一路 → 照常作答并写入 `limitations`。没有修改 Project 1 代码。
+- Worker 与 Critic 异常写日志（含 `run_id` 与堆栈），响应仍只含异常类名。
+- `search_product_documents` 的产品过滤移入 BM25 检索。原实现先取全库前 200 篇再过滤：`tune_real_r9_judged14` 的 73 次产品文档搜索中有 4 次为空、6 次不足 5 篇。
+- 对实验的影响：前两项不改变正常请求的结果。第三项改变部分题目数据部分的文档列表，合并后的运行不能与合并前的基线直接配对，需要先重跑基线。没有重跑真实模型，已有结果文件不改。
+- 测试：Linux、Python 3.13，`pytest tests/chap12 -q` → `322 passed`；新增 `test_fault_visibility.py`（8 项）、`test_product_search.py`（5 项）。

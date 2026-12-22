@@ -40,9 +40,9 @@ INFER_OVERFETCH = 200
 # evaluation/chap12/tune/product_study.json).
 PICK_DEPTH = 10
 PICK_MAX_CANDIDATES = 8
-# Related documents (item 7): the product's documents ranked by BM25 against the question,
-# drawn from the top SEARCH_OVERFETCH documents of the snapshot.
-SEARCH_OVERFETCH = 200
+# Related documents (item 7): the product's documents ranked by BM25 against the question. The
+# product filter is part of the search. (Until 2026-12-21 it was applied to the top 200 documents
+# of the whole snapshot, so products with few documents could wrongly come back empty.)
 INFERENCE_LIMITATION = (
     "问题未写明目录中的产品名；产品由问题在样本库中 BM25 前 3 篇文档的官方产品标注推断"
     "（至少 2 篇一致），可能不是提问者所指产品。")
@@ -71,10 +71,14 @@ TEMPLATES = {
     "list_recent_documents": (
         f"SELECT DISTINCT t.doc_id, t.title, t.published_date FROM {SOURCE} WHERE {FILTER} "
         "ORDER BY t.published_date DESC, t.doc_id LIMIT ?"),
-    # Candidate doc IDs come from the program's own BM25 search; the IN list holds only `?`.
+    # BM25 (title weight 3, body 1) as in TechQAIndex.search. The first parameter is the FTS5
+    # expression built by the program from the question's tokens.
     "search_product_documents": (
-        f"SELECT DISTINCT t.doc_id, t.title, t.published_date FROM {SOURCE} WHERE {FILTER} "
-        "AND t.doc_id IN ({marks})"),
+        "SELECT t.doc_id, t.title, t.published_date FROM search "
+        "JOIN docs d ON d.rowid = search.rowid JOIN technotes t ON t.doc_id = d.doc_id "
+        "JOIN document_products p ON p.doc_id = t.doc_id "
+        f"WHERE search MATCH ? AND search.rank MATCH 'bm25(3,1)' AND {FILTER} "
+        "ORDER BY search.rank LIMIT ?"),
 }
 
 
@@ -263,7 +267,7 @@ class DatabaseQueryWorker:
             try:
                 if search:
                     rows = await asyncio.to_thread(self._search, sql, params, deadline,
-                                                   str(request.query), limit)
+                                                   str(request.query))
                 else:
                     rows = await asyncio.to_thread(self._execute, sql, params, deadline)
                 break
@@ -378,19 +382,14 @@ class DatabaseQueryWorker:
         ranked = sorted(counts, key=lambda p: (-counts[p], first[p], p))
         return ranked[:PICK_MAX_CANDIDATES], docs
 
-    def _search(self, sql: str, params: list[Any], deadline: float, query: str,
-                limit: int) -> list[tuple[Any, ...]]:
-        """Product-scoped BM25: program-built candidate IDs; the product filter always applies."""
-        ranked = [str(d["id"]) for d in self.index.search(query, SEARCH_OVERFETCH)]
-        if not ranked:
-            return []
-        order = {doc: i for i, doc in enumerate(ranked)}
-        statement = sql.format(marks=",".join("?" * len(ranked)))
+    def _search(self, sql: str, params: list[Any], deadline: float,
+                query: str) -> list[tuple[Any, ...]]:
+        """Product-scoped BM25: the product filter is applied inside the search."""
         with self.connect(deadline) as db:
-            # params ends with the LIMIT value used by the other list template; not used here.
-            rows = list(db.execute(statement, [*params[:-1], *ranked]).fetchall())
-        rows.sort(key=lambda r: order[str(r[0])])
-        return rows[:limit]
+            expression = self.index.match_expression(db, query)
+            if not expression:
+                return []
+            return list(db.execute(sql, [expression, *params]).fetchall())
 
     def _infer(self, query: str, ctx: TrustedContext) -> tuple[str | None, list[str]]:
         """Infer only among documents the caller may see, so a denial can never reveal
