@@ -86,13 +86,16 @@ class RagWorker:
         except TimeoutError:
             return error("timeout", "timeout", "RAG exceeded its deadline", retryable=True)
         except BudgetExhausted as exc:
+            if exc.kind == "deadline":  # same mapping as the DB Worker
+                return error("timeout", "timeout", "request deadline reached", retryable=True)
             return error("failed", "budget_exhausted", str(exc))
         except DependencyUnavailable as exc:
             return error("failed", "dependency_unavailable", str(exc), retryable=True)
         except ValueError as exc:
             return error("failed", "invalid_input", str(exc)[:300])
 
-        for name in dict.fromkeys(name for name, _ in failures):
+        failed_branches = list(dict.fromkeys(name for name, _ in failures))
+        for name in failed_branches:
             limitations.append(f"{BRANCH_NAMES.get(name, name)}本次失败，结果只来自其余检索方式，"
                                "可能遗漏相关文档。")
         trace, response = run.trace, run.response
@@ -117,6 +120,7 @@ class RagWorker:
             confidence=response.confidence, rag_status=trace.status,
             rewritten_query=trace.rewritten_query,
             retrieved_doc_ids=list(dict.fromkeys(doc_id(c) for c in trace.candidate_ids)),
+            failed_branches=failed_branches,
         )
         if status == "failed":
             return result(status, payload, WorkerError(

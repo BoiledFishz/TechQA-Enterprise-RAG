@@ -10,11 +10,13 @@ from typing import Any
 
 import pytest
 
-from agents.chap12 import factory
-from agents.chap12.budget import BudgetLimits
+from agents.chap12 import factory, tracing
+from agents.chap12.budget import BudgetExhausted, BudgetLimits
 from agents.chap12.contracts import AnalysisRequest, FinalResponse
 from agents.chap12.db_worker import Catalog, Product
 from agents.chap12.supervisor import Supervisor
+from evaluation.chap12_eval import Scorer, run_multi, run_single, summarize
+from models.schemas import SelectionDraft
 from models.settings import Settings
 from tests.chap12.conftest import context, fixture_docs
 
@@ -29,13 +31,18 @@ class Empty:
         return []
 
 
+class SelectsNothing:
+    async def select(self, *args: Any, **kwargs: Any) -> SelectionDraft:
+        return SelectionDraft()
+
+
 def question() -> str:
     doc = next(d for d in fixture_docs() if d["id"] == "swg21996508")
     return f"{doc['title']} " + " ".join(str(doc["text"]).split()[:40])
 
 
-def ask(index: Path, *, dense: Any = None, sparse: Any = None,
-        limits: BudgetLimits | None = None) -> FinalResponse:
+def build(index: Path, *, dense: Any = None, sparse: Any = None,
+          limits: BudgetLimits | None = None) -> Supervisor:
     supervisor = factory.build_supervisor(Settings(profile="offline"), index)
     if limits is not None:
         supervisor.limits = limits
@@ -47,6 +54,11 @@ def ask(index: Path, *, dense: Any = None, sparse: Any = None,
         pipeline.dense.inner = dense
     if sparse is not None:
         pipeline.sparse.inner = sparse
+    return supervisor
+
+
+def ask(index: Path, **changes: Any) -> FinalResponse:
+    supervisor = build(index, **changes)
     return asyncio.run(supervisor.run(AnalysisRequest(query=question(), goal="explain"),
                                       context()))
 
@@ -73,6 +85,7 @@ def test_one_broken_branch_still_answers_and_says_so(sample_index: Path) -> None
     result = ask(sample_index, dense=Broken())
     assert result.status == "completed"
     assert any("语义检索本次失败" in x for x in result.limitations)
+    assert result.worker_results[0].payload.failed_branches == ["dense"]  # type: ignore[union-attr]
 
 
 def test_empty_retrieval_without_a_failure_stays_a_refusal(sample_index: Path) -> None:
@@ -128,3 +141,53 @@ def test_worker_crash_is_logged_with_run_id_and_traceback(
     assert result.run_id in record.message
     assert "langchain_text_splitters" in caplog.text and "Traceback" in caplog.text
     assert "langchain_text_splitters" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize(("error", "status", "category"), [
+    (TimeoutError(), "timeout", "timeout"),
+    (BudgetExhausted("deadline", "150s elapsed"), "timeout", "timeout"),
+    (BudgetExhausted("sql", "call 401 > cap 400"), "failed", "budget_exhausted"),
+    (sqlite3.OperationalError("locked"), "failed", "dependency_unavailable")])
+def test_failure_category_follows_the_cause(sample_index: Path, error: Exception, status: str,
+                                            category: str) -> None:
+    class Raises:
+        async def retrieve(self, *args: Any, **kwargs: Any) -> list[Any]:
+            raise error
+
+    result = ask(sample_index, dense=Empty(), sparse=Raises())
+    assert result.status == status
+    assert result.worker_results[0].error.category == category  # type: ignore[union-attr]
+
+
+def test_failed_retrieval_keeps_its_layer_trace(sample_index: Path) -> None:
+    with tracing.recording() as layers:
+        assert ask(sample_index, dense=Empty(), sparse=Broken()).status == "failed"
+    retrieval = layers["retrieval"]
+    assert retrieval["branch_failures"] == [{"branch": "sparse", "error": "OperationalError"}]
+    assert retrieval["returned"] == [] and retrieval["stages"]["sparse"] == []
+    assert "disk I/O" not in str(layers)
+
+
+@pytest.mark.parametrize("system", ["multi", "single"])
+def test_degraded_refusal_is_recorded_and_reported_but_scored_as_before(
+        sample_index: Path, system: str) -> None:
+    """One branch breaks, the other's candidates are rejected: a refusal on partial evidence."""
+    supervisor = build(sample_index, dense=Broken())
+    agent = supervisor.workers["rag"].agent  # type: ignore[attr-defined]
+    agent.selector = SelectsNothing()
+    task = {"task_id": "n", "type": "explain", "goal": "explain", "query": question()}
+    record = asyncio.run(run_multi(supervisor, task) if system == "multi"
+                         else run_single(agent, task))
+    assert record["status"] == "no_data" and record["error"] is None
+    assert record["failed_branches"] == ["dense"]
+
+    scorer = Scorer(sample_index, {"n": {"answerable": "N"}})
+    row = {**task, **record, "system": system, "score": scorer.score(task, record)}
+    block = summarize([row])[system]["explain"]
+    assert block["n_refuse"]["mean"] == 1.0  # the main metric keeps its definition
+    assert block["degraded_retrieval"]["counted_as_correct_refusal"] == 1
+    assert block["degraded_retrieval"]["branches"] == {"dense": 1}
+    assert block["degraded_retrieval"]["excluding_them"]["n_refuse"]["n_tasks"] == 0
+
+    old = {k: v for k, v in row.items() if k != "failed_branches"}
+    assert "degraded_retrieval" not in summarize([old])[system]["explain"]

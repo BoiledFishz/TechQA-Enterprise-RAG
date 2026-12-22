@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,12 @@ def test_filters_and_limit_still_apply(crowded: DatabaseQueryWorker) -> None:
     assert len(keys(limited)) == 2 and limited.payload.truncated  # type: ignore[union-attr]
 
 
+def test_ties_at_the_cut_return_distinct_equivalent_documents(
+        crowded: DatabaseQueryWorker) -> None:
+    found = keys(search(crowded, "BIG", "upgrade failure", limit=10))  # 300 equal scores
+    assert len(set(found)) == 10 and all(int(i[4:]) < 300 for i in found)
+
+
 def test_no_matching_document_is_still_no_data(crowded: DatabaseQueryWorker) -> None:
     assert search(crowded, "SMALL", "zebra").status == "no_data"
     assert search(crowded, "SMALL", "the of and").status == "no_data"  # stop words only
@@ -80,7 +87,13 @@ def test_order_equals_the_project1_search_filtered_by_product(sample_index: Path
         for product in worker.catalog.by_id:
             expected = [i for i in scores if product in tags[i]][:10]
             found = keys(search(worker, product, query, limit=10))
-            # Equal scores may come back in either order; compare the score sequence and set.
+            assert len(found) == len(set(found))
+            assert all(product in tags[i] for i in found)
             assert [scores[i] for i in found] == pytest.approx([scores[i] for i in expected])
+            # Documents with equal scores are interchangeable (also at the cut); every other
+            # position must hold exactly the same document.
+            values = Counter(round(scores[i], 9) for i in scores if product in tags[i])
+            for got, want in zip(found, expected, strict=True):
+                assert got == want or values[round(scores[want], 9)] > 1
             compared += len(found) > 1
     assert compared > 0

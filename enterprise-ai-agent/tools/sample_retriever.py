@@ -177,11 +177,22 @@ class SampleRetrieverTool(TechQARetrieverTool):
         with branch_failures() as failures:
             outcome = await self.pipeline.retrieve(request.query, mode=self.mode,
                                                    filters=filters, trace=stages)
+        # Exception type names only: messages may hold paths or query text.
+        broken = [{"branch": name, "error": type(exc).__name__} for name, exc in failures]
         if failures and not outcome.results:
             # Nothing was found *and* a branch broke: this is a failure, never a refusal.
+            if stages is not None:  # keep the layer trace: it names the branch that broke
+                tracing.record("retrieval", {
+                    "query": request.query, "top_k": request.top_k, "choice": self.choice,
+                    "reranker_fallback": outcome.diagnostics.reranker_fallback,
+                    "refusal_gate_refused": False, "branch_failures": broken,
+                    "stages": {name: _doc_ranks(results) for name, results in stages.items()},
+                    "returned": []})
             for _, exc in failures:
                 if isinstance(exc, BudgetExhausted):
                     raise exc
+            if all(isinstance(exc, TimeoutError) for _, exc in failures):
+                raise TimeoutError("retrieval timed out") from failures[0][1]
             raise DependencyUnavailable("retrieval failed: " + ", ".join(
                 f"{name} ({type(exc).__name__})" for name, exc in failures)) from failures[0][1]
         parents = await self.parents.retrieve_by_chunk_ids(
@@ -231,7 +242,7 @@ class SampleRetrieverTool(TechQARetrieverTool):
                 "query": request.query, "top_k": request.top_k, "choice": self.choice,
                 "reranker_fallback": outcome.diagnostics.reranker_fallback,
                 "refusal_gate_refused": refuse,
-                "branch_failures": [name for name, _ in failures],
+                "branch_failures": broken,
                 "stages": {name: _doc_ranks(results) for name, results in stages.items()},
                 "returned": [{"doc": doc_id(d.source_file),
                               "score": round(float(d.score), 4),

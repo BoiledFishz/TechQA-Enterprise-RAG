@@ -40,6 +40,7 @@ from agents.chap12.factory import (
 )
 from agents.chap12.planner import GOAL_TASKS
 from agents.chap12.rag_worker import doc_id
+from agents.chap12.scope import branch_failures
 from evaluation.chap12_build_tasks import raw_documents
 from evaluation.chap12_compare import token_f1
 from models.schemas import QueryRequest
@@ -75,7 +76,7 @@ async def run_single(agent: Any, task: dict[str, Any]) -> dict[str, Any]:
     budget, started = Budget(budget_limits()), time.monotonic()
     out: dict[str, Any] = {"data_status": "unsupported"}
     try:
-        with metered(budget, "rag"):
+        with metered(budget, "rag"), branch_failures() as failures:
             run = await asyncio.wait_for(agent.run(QueryRequest(query=task["query"][:2000])),
                                          timeout=budget.limits.deadline_seconds)
         published = bool(run.response.sources)
@@ -83,6 +84,7 @@ async def run_single(agent: Any, task: dict[str, Any]) -> dict[str, Any]:
                 "answer": run.response.answer if published else "",
                 "cited": [doc_id(s.source_file) for s in run.response.sources],
                 "retrieved": list(dict.fromkeys(doc_id(c) for c in run.trace.candidate_ids)),
+                "failed_branches": list(dict.fromkeys(name for name, _ in failures)),
                 "error": None}
         # A single agent cannot produce the data part of data / explain_and_data tasks.
         part = "completed" if published and run.trace.status == "answered" else (
@@ -121,6 +123,7 @@ async def run_multi(supervisor: Any, task: dict[str, Any]) -> dict[str, Any]:
                 "answer": getattr(rag.payload, "answer", "") if published and rag else "",
                 "cited": [c.doc_id for c in result.citations] if published else [],
                 "retrieved": getattr(rag.payload, "retrieved_doc_ids", []) if rag else [],
+                "failed_branches": getattr(rag.payload, "failed_branches", []) if rag else [],
                 "data_status": db.status if db else None,
                 "replanned": any(e.event == "replan" for e in result.trace),
                 "critic_findings": [e.detail for e in result.trace if e.event == "finding"],
@@ -171,6 +174,7 @@ async def run_single_tools(agent: Any, task: dict[str, Any]) -> dict[str, Any]:
                 "rag_worker_answer": getattr(rag.payload, "answer", "") if rag else "",
                 "cited": [c.doc_id for c in result.citations] if published else [],
                 "retrieved": getattr(rag.payload, "retrieved_doc_ids", []) if rag else [],
+                "failed_branches": getattr(rag.payload, "failed_branches", []) if rag else [],
                 "data_status": db.status if db else None,
                 "data_error": db.error.category if db and db.error else None,
                 "data": None if payload is None else {
@@ -345,6 +349,24 @@ def balanced(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "y_tasks": len(yv), "n_tasks": len(nv)}
 
 
+def degraded_retrieval(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Records whose retrieval lost a branch, and the main metrics without them.
+
+    Scoring is unchanged: a refusal after a lost branch still counts as a refusal. This only
+    shows how much of a result rests on such records. Empty when there are none, so summaries
+    of healthy and of older runs (no `failed_branches` field) stay as they were."""
+    degraded = [r for r in rows if r.get("failed_branches")]
+    if not degraded:
+        return {}
+    healthy = [r for r in rows if not r.get("failed_branches")]
+    return {"degraded_retrieval": {
+        "records": len(degraded),
+        "branches": dict(Counter(b for r in degraded for b in r["failed_branches"])),
+        "counted_as_correct_refusal": sum(bool(r["score"].get("n_refuse")) for r in degraded),
+        "excluding_them": {key: metric(healthy, key) for key in (
+            "correct", "rag_correct", "y_accept", "n_refuse")}}}
+
+
 def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for system in [s for s in SYSTEMS + EXTRA_SYSTEMS
@@ -395,6 +417,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
                 block |= {"rag_correct": metric(rows, "rag_correct"),
                           "y_accept": metric(rows, "y_accept"),
                           "n_refuse": metric(rows, "n_refuse"),
+                          **degraded_retrieval(rows),
                           "balanced_accuracy": balanced(rows),
                           "y_gold_cited": metric(rows, "gold_cited"),
                           "y_token_f1": metric(rows, "token_f1")}
