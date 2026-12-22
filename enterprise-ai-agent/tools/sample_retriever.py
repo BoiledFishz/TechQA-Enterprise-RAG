@@ -19,10 +19,16 @@ from rag.retrieval.pipeline import RetrievalConfig, RetrievalPipeline
 from rag.techqa.retrieval import FullSparseRetriever, TechQAParentResolver
 from rag.techqa.settings import acceptance_score
 
-from agents.chap12.budget import BudgetedEmbedder
+from agents.chap12.budget import BudgetedEmbedder, BudgetExhausted
 from agents.chap12.metered import CountingReranker, MeteredIndex
 from agents.chap12.rag_worker import doc_id
-from agents.chap12.scope import PRODUCT_SCOPE, DocumentScope, ScopedRetriever
+from agents.chap12.scope import (
+    PRODUCT_SCOPE,
+    DocumentScope,
+    ScopedRetriever,
+    branch_failures,
+)
+from models.errors import DependencyUnavailable
 from models.schemas import Document, RetrieverInput
 from tools.techqa_retriever import TechQARetrieverTool
 
@@ -152,8 +158,9 @@ class SampleRetrieverTool(TechQARetrieverTool):
         self.pipeline = RetrievalPipeline(
             # Both branches are scoped before fusion/rerank, so unauthorized documents never
             # reach the reranker, the parent resolver or the model.
-            dense=ScopedRetriever(dense if dense is not None else _NoDense(), self.scope),
-            sparse=ScopedRetriever(FullSparseRetriever(index), self.scope),
+            dense=ScopedRetriever(dense if dense is not None else _NoDense(), self.scope,
+                                  "dense"),
+            sparse=ScopedRetriever(FullSparseRetriever(index), self.scope, "sparse"),
             reranker=reranker,
             config=RetrievalConfig(
                 mode=self.mode,
@@ -167,8 +174,16 @@ class SampleRetrieverTool(TechQARetrieverTool):
 
         filters = self.secure_filters(request.filters)
         stages: dict[str, Any] | None = {} if tracing.active() is not None else None
-        outcome = await self.pipeline.retrieve(request.query, mode=self.mode, filters=filters,
-                                               trace=stages)
+        with branch_failures() as failures:
+            outcome = await self.pipeline.retrieve(request.query, mode=self.mode,
+                                                   filters=filters, trace=stages)
+        if failures and not outcome.results:
+            # Nothing was found *and* a branch broke: this is a failure, never a refusal.
+            for _, exc in failures:
+                if isinstance(exc, BudgetExhausted):
+                    raise exc
+            raise DependencyUnavailable("retrieval failed: " + ", ".join(
+                f"{name} ({type(exc).__name__})" for name, exc in failures)) from failures[0][1]
         parents = await self.parents.retrieve_by_chunk_ids(
             [str(r.metadata["parent_id"]) for r in outcome.results if r.metadata.get("parent_id")]
         )
@@ -216,6 +231,7 @@ class SampleRetrieverTool(TechQARetrieverTool):
                 "query": request.query, "top_k": request.top_k, "choice": self.choice,
                 "reranker_fallback": outcome.diagnostics.reranker_fallback,
                 "refusal_gate_refused": refuse,
+                "branch_failures": [name for name, _ in failures],
                 "stages": {name: _doc_ranks(results) for name, results in stages.items()},
                 "returned": [{"doc": doc_id(d.source_file),
                               "score": round(float(d.score), 4),

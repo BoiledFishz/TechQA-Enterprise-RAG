@@ -25,6 +25,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Any
@@ -36,6 +37,7 @@ from starlette.background import BackgroundTask
 from agents.chap12.contracts import AnalysisRequest, FinalResponse, TrustedContext
 from api.chap12_admission import AdmissionController, AdmissionLimits, Overloaded, QueueTimeout
 
+LOGGER = logging.getLogger(__name__)
 HEARTBEAT_SECONDS = 15.0
 
 
@@ -162,6 +164,7 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
                     on_event=lambda ev: outbox.put_nowait(("trace", ev.model_dump(mode="json"))))
                 outbox.put_nowait(("result", result.model_dump(mode="json")))
             except Exception as exc:  # noqa: BLE001 - reported in the stream
+                LOGGER.exception("Streamed request failed")
                 outbox.put_nowait(("error", {"status": 500, "reason": "internal",
                                              "detail": type(exc).__name__}))
             finally:
