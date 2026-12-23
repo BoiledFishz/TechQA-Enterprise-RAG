@@ -23,7 +23,8 @@ from agents.chap12.contracts import (
 )
 from agents.chap12.db_worker import DatabaseQueryWorker
 from agents.chap12.supervisor import Supervisor
-from api.chap12_main import create_app
+from api.chap12_demo_credentials import demo_credentials
+from api.chap12_main import create_app, load_credentials
 from models.settings import Settings
 from tests.chap12.conftest import context
 
@@ -86,6 +87,13 @@ def test_supervisor_is_built_once_at_startup_and_its_configuration_is_for_monito
         assert client.get("/v1/chap12/stats", headers=headers).json()["config"] == {
             "fingerprint": "abc"}
     assert built == [1]
+
+
+def test_demo_credentials_are_accepted_by_the_service() -> None:
+    table = load_credentials(demo_credentials("demo"))
+    ctx = table[hashlib.sha256(b"demo").hexdigest()]
+    assert set(ctx.allowed_workers) == {
+        "rag", "database"}
 
 
 def test_startup_failure_stops_the_server() -> None:

@@ -3,6 +3,13 @@
 代码：`api/chap12_admission.py`（准入控制）、`api/chap12_main.py`（接入、流式、统计）、
 `agents/chap12/supervisor.py`（可选的 `on_event` 观察者，默认行为不变）、`evaluation/chap12_loadtest.py`（压测）。
 
+## 0. 启动与配置
+
+- 索引和各组件在启动时加载；索引缺失、或在线模式找不到采用配置（`evaluation/chap12/tune/real_config.json`）时拒绝启动。
+  确实要用 Project 1 默认值时设 `CHAP12_ALLOW_UNTUNED=1`。
+- 模型由 Ollama 在首次调用时加载，不在启动过程内；冷启动可能使首个请求超时，建议先预加载。
+- `/v1/chap12/stats` 对监控主体返回当前生效的配置（采用值、环境变量覆盖，不含凭证）和 12 位指纹，可用来核对两次运行是否同一配置。
+
 ## 1. 准入控制
 
 本机 6 GB 显卡一次只能跑一个模型调用（qwen2.5:14b 约 60% 在 CPU 上），同时放进更多请求不会更快，

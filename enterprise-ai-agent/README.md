@@ -1,5 +1,7 @@
 # Enterprise TechQA Agent
 
+**当前版本是 Chap12 Supervisor–Worker 服务（`api.chap12_main`），启动方式和结果见[根目录 README](../README.md)。** 下文“运行”一节的 `api.main` 是更早的单 Agent 入口。
+
 这是同一仓库的 Agent Service。默认 Retriever 使用父项目 `rag.techqa` 共享全量检索：
 固定版本 MiniLM 语义 Dense / Faiss + 全量 SQLite FTS5 BM25 + RRF + 有限候选 nomic 语义重排。
 保留 Rewrite、Parent 获取、Context Compression、引用逐字验证与 answer/sources/confidence 输出。
