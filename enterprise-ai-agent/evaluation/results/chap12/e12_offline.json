@@ -1,0 +1,1040 @@
+{
+ "variant": "b (m=1)",
+ "base": "tune_real_e10_base",
+ "need": 5,
+ "ceiling": 3,
+ "optimistic_net": -0.56,
+ "verdict": "no-go",
+ "base_analysis": {
+  "counts": {
+   "Y tasks": 112,
+   "N tasks": 38,
+   "Y selector empty": 19,
+   "N selector empty": 6,
+   "Y no evidence, selector not called": 1
+  },
+  "eligible_answerable": 19,
+  "eligible_unanswerable": 6,
+  "s1_is_gold": 4,
+  "ceiling_by_m": {
+   "1": 3,
+   "2": 4,
+   "3": 4,
+   "8": 4
+  },
+  "unanswerable_correct_at_risk": 6,
+  "judge_kept_on_unanswerable": [
+   19,
+   32
+  ],
+  "optimistic_net": -0.56,
+  "tasks": {
+   "M-tune-007": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg21980095",
+    "s1_tokens": 207,
+    "s1_score": 0.6331,
+    "query": "Does ODM 8.5.1 support MQ 9.0? Does ODM 8.5.1 support MQ 9.0 where ODM Rule Execution Server is running on WAS 8.5.0.2 (embedded with ODM)? No MQ version is specified in ODM 8.5.1 System Requirements.",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-017": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg24043474",
+    "s1_tokens": 29,
+    "s1_score": 0.9213,
+    "query": "Is Java 8 supported for EJBDeploy on WebSphere Application Server 8.5.5.9 or later?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_e5fb",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-025": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg21973714",
+    "s1_tokens": 159,
+    "s1_score": 0.7567,
+    "query": "How to set session time out period for a single user in DASH?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e8_v2",
+      "judge_prompt": "v2",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r9_judged14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-026": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg1IZ77662",
+    "s1_tokens": 133,
+    "s1_score": 0.5922,
+    "query": "Install path under 'Program Files'\nMy path for the OS agent is e:\\Program Files\\IBM. Is there any issues or underlying problems if I install under 'Program Files'? Just want to make sure no issues with a 'space' in the install path.",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-029": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg21507587",
+    "s1_tokens": 199,
+    "s1_score": 0.8987,
+    "query": "What are the supported Macintosh Operating System versions for IBM SPSS Statistics 18, 19, 20, 21, 22 and 23?",
+    "gold_position_in_evidence": 1,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e10_oracle_local",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e10_oracle_local",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e6_e5",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e6_e5fb",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e8_v2",
+      "judge_prompt": "v2",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e8_v2",
+      "judge_prompt": "v2",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r11_max30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r11_max30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r9_judged14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r9_judged14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-034": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg21599402",
+    "s1_tokens": 84,
+    "s1_score": 0.7545,
+    "query": "Does the Logout button get disabled in ICM for SSO with Tivoli Access Manager?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_e5fb",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-040": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg21680391",
+    "s1_tokens": 156,
+    "s1_score": 0.6766,
+    "query": "ICC Configuration Store Service is hung and is not responding to start or stop commands. This was observed due to a potential issue with server running out of disk space. What is causing this?",
+    "gold_position_in_evidence": 1,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e10_oracle_local",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e9_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r11_max30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-045": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg27041901",
+    "s1_tokens": 141,
+    "s1_score": 0.7262,
+    "query": "We bought Optim 11.3, Test data management and data masking module. I wonder how to get an Optim license?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-056": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg22014520",
+    "s1_tokens": 87,
+    "s1_score": 0.8189,
+    "query": "Help with Security Bulletin: Vulnerability identified in IBM WebSphere Application Server shipped with WSRR (CVE-2017-1741) I need to understand details regarding Security Bulletin: Vulnerability identified in IBM WebSphere Application Server shipped with IBM WebSphere Service Registry and Repository (CVE-2017-1741). We are running WAS traditional V9.0.0.0. What is the recommended fix?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-057": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg21568844",
+    "s1_tokens": 221,
+    "s1_score": 0.7069,
+    "query": "Can I run different levels of the Rational Developer for z Systems host and client?\nI'd like to know if I can run different versions of the RDz client and host and if so what compatible or supported versions and releases?",
+    "gold_position_in_evidence": 1,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e10_oracle_local",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e10_oracle_local",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e6_e5",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e6_e5fb",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-058": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "swg1IJ01104",
+    "s1_tokens": 19,
+    "s1_score": 0.6679,
+    "query": "How to configure the Data Power Agent to communicate on TLSv1.2 ? APM agent for data power is not able to communicate with data power server when SSL is enabled. Since we are connecting to TLS version 1, where data power server supports only TLS 1.2.",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-059": {
+    "answerable": true,
+    "type": "explain",
+    "s1": "ssg1S1005265",
+    "s1_tokens": 33,
+    "s1_score": 0.6868,
+    "query": "On 30th June, could the Leap Second cause Linux to freeze and impact my MQ?",
+    "gold_position_in_evidence": 2,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-081": {
+    "answerable": false,
+    "type": "explain_and_data",
+    "s1": "swg1IV32041",
+    "s1_tokens": 29,
+    "s1_score": 0.7201,
+    "query": "Why does the other instance of my multi-instance qmgr seem to hang after a failover?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": true,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-086": {
+    "answerable": false,
+    "type": "explain_and_data",
+    "s1": "swg27017046",
+    "s1_tokens": 63,
+    "s1_score": 0.4929,
+    "query": "What is right trace for investigate the \"CWTKE0021W: The expired people assignment (staff query result) cannot be refreshed\" in SystemOut.log Hello, after upgrading from Websphere Process Server 7 to Business Process Manager Advanced - Process Server 8.5.6 we are seeing many CWTKE0021W in the SystemOut.log on two different test environments. We use Standalone LDAP repository. According to very brief (none) description at http://www-01.ibm.com/support/knowledgecenter/SS9KLH_8.5.6/com.ibm.wbpm.ref.doc/CWTKE0021W.html there should be further info in SystemOut.log (some exception I suppose) but in our case there is not - the logs are clear, the CWTKE0021W is only information. AFAIK we are not aware of any problems with our staff queries, so far it is only disturbing message in the logs but we want to get rid of them before we hit production with 8.5.6. I found the http://www-01.ibm.com/support/docview.wss but I guess that is not our case, we dont see any timeout messages in the logs. I wanted to enable the trace but Im not sure what trace string to use, there are many trace code packages which I consider as candidates (com.ibm.task., com.ibm.bpe.staff., com.ibm.bpe.query.*) but those enviroments are heavily used so I dont want to blindly enable all as I need to make smallest performance impact as possible. could you advice with right trace string to use (or other means for resolving the problem without the traces) ?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": true,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e8_v2",
+      "judge_prompt": "v2",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r9_judged14",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-101": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg21619511",
+    "s1_tokens": 204,
+    "s1_score": 0.684,
+    "query": "Portal v8.5 install fails with INSTCONFFAILED - No Portal logs are written",
+    "gold_position_in_evidence": null,
+    "rest_correct": false,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J1"
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J1"
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J1"
+     },
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r9_judged14",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J1"
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-103": {
+    "answerable": false,
+    "type": "explain_and_data",
+    "s1": "swg21638737",
+    "s1_tokens": 36,
+    "s1_score": 0.6783,
+    "query": "WebSphere Adapter for JDBC receives DB2 SQL Error: SQLCODE=-104\nWebSphere Adapter for JDBC throws an exception when executing a retrieveAll operation against a z/OS mainframe DB2 database.\nThe following error message is seen when WebSphere Adapter for JDBC executes a retrieveAll operation against a z/OS mainframe DB2 database: Body: javax.resource.ResourceException: DB2 SQL Error: SQLCODE=-104, \nSQLSTATE=42601, SQLERRMC=SNAPSHOT;MODE, DRIVER=3.57.82DSRA0010E: SQL \nState = 42601, Error Code = -104 \nHow should I resolve this issue?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": true,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_e8_v2",
+      "judge_prompt": "v2",
+      "kept": false,
+      "rule": "J2"
+     },
+     {
+      "run": "tune_real_e9_base",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r10_fused50",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r11_max30",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     },
+     {
+      "run": "tune_real_r9_judged14",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-105": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg1ZZ00704",
+    "s1_tokens": 80,
+    "s1_score": 0.5943,
+    "query": "ICO's Roadmap of supporting next OpenStack versions\nHello,\n\nICO 2.5.0.2 is compatible with OpenStack kilo, is there a plan making it work with OpenStack Liberty/Mitaka ?\n\nWould you share any information or link about the roadmap, please?\n\nThanks in advance.",
+    "gold_position_in_evidence": null,
+    "rest_correct": false,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-106": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg21675676",
+    "s1_tokens": 118,
+    "s1_score": 0.6788,
+    "query": "Is Internet Explorer 11 supported by Lombardi 7.2.XX We are using Lombardi 7.2.0.5 version. We are planning to upgrade Internet Explorer to IE 11 version. Is IE 11 supported? Are there any known issues?",
+    "gold_position_in_evidence": null,
+    "rest_correct": false,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_r12_s14",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r12_s14max",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-107": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg1IV79364",
+    "s1_tokens": 42,
+    "s1_score": 0.6592,
+    "query": "What is the equivalent of the .LG0 file for the OS agent - A4 - on i5 systems?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-112": {
+    "answerable": false,
+    "type": "explain_and_data",
+    "s1": "swg1JR55793",
+    "s1_tokens": 18,
+    "s1_score": 0.7053,
+    "query": "BPM v8012 is compatible with Oracle 12c or 11.2.0.4?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": true,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_e8_base",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r10_fused30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r11_max30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     },
+     {
+      "run": "tune_real_r11_max30",
+      "judge_prompt": "v1",
+      "kept": true,
+      "rule": null
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-123": {
+    "answerable": false,
+    "type": "explain_and_data",
+    "s1": "swg1PM11753",
+    "s1_tokens": 161,
+    "s1_score": 0.645,
+    "query": "Why are replies going to the DLQ with reason 2189 MQRC_CLUSTER_RESOLUTION_ERROR\nI have changed my cluster receiver to match the IP address used and now I am seeing replies in my DLQ with 2189 MQRC_CLUSTER_RESOLUTION_ERROR. The reply queue is on a different cluster which this qmgr is a member of. The reply message uses replytoqmgr and queue name. The qmgr should see the replytoqmgr in the cluster and get the message over to the queue, but instead goes to dead letter queue. This queue manager is a repository to one cluster and a member of another.",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": true,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e6_e5",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J2"
+     },
+     {
+      "run": "tune_real_e6_e5fb",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J2"
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J2"
+     },
+     {
+      "run": "tune_real_e7_b2400",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J2"
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J2"
+     },
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J2"
+     }
+    ],
+    "s1_covers_gold_answer": null
+   },
+   "M-tune-126": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg21695194",
+    "s1_tokens": 206,
+    "s1_score": 0.7439,
+    "query": "Does the Linux KVM monitoring agent support CANDLEDATA function? Does the Linux KVM monitoring agent in ITM support CANDLEDATA function?",
+    "gold_position_in_evidence": 1,
+    "rest_correct": false,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": true
+   },
+   "M-tune-138": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg21460225",
+    "s1_tokens": 55,
+    "s1_score": 0.6907,
+    "query": "TWS / DWC and WebSphere 8.5.5.4+\nWebSphere for TWS & DWC were upgraded to 8.5.5.4 on most servers in a particular environment. However, any TWS servers that still had 8.5.5.2, could no longer be seen by the new DWC / WAS 8.5.5.4 servers. Those lower WAS version engines could not be added to the DWC.\n\nErrors seen are:\n\n     AWSUI0833E The operation could not be completed. There has been a communication failure. \n     The internal message is: AWSJCO005E WebSphere Application Server has given the following error: Error getting WsnNameService properties.",
+    "gold_position_in_evidence": null,
+    "rest_correct": false,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-142": {
+    "answerable": true,
+    "type": "explain_and_data",
+    "s1": "swg21902773",
+    "s1_tokens": 77,
+    "s1_score": 0.7325,
+    "query": "XGS 5.3.0.6: Is there a way to replicate an inspection object under the same policy repository?",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": false,
+    "earlier_14b_verdicts_on_s1": [
+     {
+      "run": "tune_real_e7_b3200",
+      "judge_prompt": "v1",
+      "kept": false,
+      "rule": "J4"
+     }
+    ],
+    "s1_covers_gold_answer": false
+   },
+   "M-tune-147": {
+    "answerable": false,
+    "type": "explain_and_data",
+    "s1": "swg1PM25209",
+    "s1_tokens": 17,
+    "s1_score": 0.7188,
+    "query": "Why are data source connections to Microsoft SQL Server failing after upgrading WebSphere Application Server?\nWebSphere Application Server v7 and Java SDK were updated to Fix Pack v7.0.0.37. Afterward, all data source connections to Microsoft SQL Server failed.",
+    "gold_position_in_evidence": null,
+    "rest_correct": true,
+    "correct_now": true,
+    "earlier_14b_verdicts_on_s1": [],
+    "s1_covers_gold_answer": null
+   }
+  }
+ },
+ "losses": {
+  "0 correct": 47,
+  "1 gold not retrieved": 11,
+  "2 gold retrieved, lost in fusion / rerank / top 8": 28,
+  "3 gold returned, not in the evidence": 5,
+  "4 gold in evidence, 7B chose nothing": 5,
+  "4 gold in evidence, 7B chose other sources": 12,
+  "5 gold chosen, judge vetoed or later step": 1,
+  "6 gold cited, data part or product wrong": 3
+ },
+ "bounds_c": {
+  "m=1": {
+   "correct_now": 47,
+   "best_case_correct": 47,
+   "certainly_lost": 7
+  },
+  "m=2": {
+   "correct_now": 47,
+   "best_case_correct": 54,
+   "certainly_lost": 2
+  }
+ },
+ "s1_text": {
+  "compared": 19,
+  "replayed": 13,
+  "covers": 1,
+  "gold doc and covers": 1
+ },
+ "same_configuration_runs": {
+  "tune_real_r9_judged14": {
+   "counts": {
+    "Y tasks": 112,
+    "N tasks": 38,
+    "Y selector empty": 17,
+    "N selector empty": 4
+   },
+   "eligible_answerable": 17,
+   "eligible_unanswerable": 4,
+   "s1_is_gold": 3,
+   "ceiling_by_m": {
+    "1": 2,
+    "2": 3,
+    "3": 4,
+    "8": 4
+   },
+   "unanswerable_correct_at_risk": 4,
+   "judge_kept_on_unanswerable": [
+    19,
+    34
+   ],
+   "optimistic_net": -0.24,
+   "same_eligible_tasks_as_base": 18
+  },
+  "tune_real_e8_base": {
+   "counts": {
+    "Y tasks": 112,
+    "N tasks": 38,
+    "Y selector empty": 17,
+    "N selector empty": 3
+   },
+   "eligible_answerable": 17,
+   "eligible_unanswerable": 3,
+   "s1_is_gold": 3,
+   "ceiling_by_m": {
+    "1": 2,
+    "2": 3,
+    "3": 4,
+    "8": 4
+   },
+   "unanswerable_correct_at_risk": 3,
+   "judge_kept_on_unanswerable": [
+    20,
+    35
+   ],
+   "optimistic_net": 0.29,
+   "same_eligible_tasks_as_base": 17
+  },
+  "tune_real_e9_base": {
+   "counts": {
+    "Y tasks": 112,
+    "N tasks": 38,
+    "Y selector empty": 20,
+    "N selector empty": 5,
+    "Y no evidence, selector not called": 1
+   },
+   "eligible_answerable": 20,
+   "eligible_unanswerable": 5,
+   "s1_is_gold": 3,
+   "ceiling_by_m": {
+    "1": 2,
+    "2": 3,
+    "3": 4,
+    "8": 5
+   },
+   "unanswerable_correct_at_risk": 5,
+   "judge_kept_on_unanswerable": [
+    19,
+    33
+   ],
+   "optimistic_net": -0.88,
+   "same_eligible_tasks_as_base": 22
+  }
+ }
+}

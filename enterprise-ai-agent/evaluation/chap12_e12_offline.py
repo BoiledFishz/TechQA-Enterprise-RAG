@@ -23,6 +23,12 @@ Also reported, descriptive only: where the gold document sits in the evidence (m
 14B judge already said in any earlier run about the same task and the same S1 document, and
 whether S1's text covers the gold answer (span recall >= 0.5, as in E10; replayed without the
 retrieved excerpt, so only passages whose token count equals the traced one are used).
+
+Added after the verdict was known (descriptive, decides nothing): `losses` assigns each of the
+answerable tasks of the base run to the first step where it is lost, and `bounds_c` gives
+arithmetic bounds for variant c (take the first m evidence passages, no 7B call, m <= 2 as the
+judge accepts at most two): with a perfect judge, how many answerable tasks could be correct, and
+how many that are correct now would be lost for certain (gold not among them; the rule allows 3).
 Writes results/chap12/e12_offline.{json,md}.
 """
 
@@ -109,6 +115,53 @@ def analyse(run: str, gold: dict[str, dict[str, Any]]) -> dict[str, Any]:
             "optimistic_net": round(ceiling[1] - at_risk * rate, 2), "tasks": tasks}
 
 
+def losses(run: str, gold: dict[str, dict[str, Any]]) -> dict[str, int]:
+    runs, traces = load(RESULTS / run / "runs.jsonl"), load(RESULTS / run / "traces.jsonl")
+    out: Counter[str] = Counter()
+    for tid, r in runs.items():
+        if r["type"] == "data" or gold[tid]["answerable"] != "Y":
+            continue
+        layers, g = traces[tid]["layers"], gold[tid]["document"]
+        retrieval, rag = layers.get("retrieval") or {}, layers.get("rag") or {}
+        selector = layers.get("selector") or {}
+        by_sid = {e["source_id"]: e["doc"] for e in rag.get("evidence") or []}
+        chosen = [by_sid.get(s) for s in selector.get("selected") or []]
+        stages = retrieval.get("stages") or {}
+        if r["score"]["correct"]:
+            step = "0 correct"
+        elif r["score"]["gold_cited"]:
+            step = "6 gold cited, data part or product wrong"
+        elif not any(x["doc"] == g for name in ("dense", "sparse") for x in stages.get(name, [])):
+            step = "1 gold not retrieved"
+        elif not any(x["doc"] == g for x in retrieval.get("returned") or []):
+            step = "2 gold retrieved, lost in fusion / rerank / top 8"
+        elif g not in by_sid.values():
+            step = "3 gold returned, not in the evidence"
+        elif g not in chosen:
+            step = "4 gold in evidence, 7B chose " + ("other sources" if chosen else "nothing")
+        else:
+            step = "5 gold chosen, judge vetoed or later step"
+        out[step] += 1
+    return dict(sorted(out.items()))
+
+
+def bounds_c(run: str, gold: dict[str, dict[str, Any]]) -> dict[str, dict[str, int]]:
+    runs, traces = load(RESULTS / run / "runs.jsonl"), load(RESULTS / run / "traces.jsonl")
+    out = {}
+    for m in (1, 2):
+        best = lost = now = 0
+        for tid, r in runs.items():
+            if r["type"] == "data" or gold[tid]["answerable"] != "Y":
+                continue
+            evidence = (traces[tid]["layers"].get("rag") or {}).get("evidence") or []
+            hit = gold[tid]["document"] in [e["doc"] for e in evidence[:m]]
+            best += hit and rest_correct(r["score"], r["type"])
+            now += bool(r["score"]["correct"])
+            lost += bool(r["score"]["correct"]) and not hit
+        out[f"m={m}"] = {"correct_now": now, "best_case_correct": best, "certainly_lost": lost}
+    return out
+
+
 def earlier_verdicts(tasks: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """14B verdicts in earlier runs on the same task where S1's document was a selected source."""
     out: dict[str, list[dict[str, Any]]] = {}
@@ -162,6 +215,7 @@ def main() -> None:
             "same_eligible_tasks_as_base": len(set(a["tasks"]) & set(base["tasks"]))}
     out = {"variant": "b (m=1)", "base": BASE, "need": NEED, "ceiling": ceiling,
            "optimistic_net": optimistic, "verdict": verdict, "base_analysis": base,
+           "losses": losses(BASE, gold), "bounds_c": bounds_c(BASE, gold),
            "s1_text": dict(replay), "same_configuration_runs": stability}
     (RESULTS / "e12_offline.json").write_text(
         json.dumps(out, ensure_ascii=False, indent=1) + "\n", "utf-8")
@@ -175,7 +229,15 @@ def main() -> None:
         md.append(f"| {run} | {a['eligible_answerable']} / {a['eligible_unanswerable']} | "
                   f"{a['s1_is_gold']} | {c[1]} / {c[2]} / {c[3]} / {c[8]} | {k[0]}/{k[1]} | "
                   f"{a['optimistic_net']} |")
-    md += ["", f"判定（以 {BASE} 为准，上限与乐观净增都须 ≥ {NEED}）：**{verdict}**"]
+    md += ["", f"判定（以 {BASE} 为准，上限与乐观净增都须 ≥ {NEED}）：**{verdict}**", "",
+           "## 以下在判定之后补充，只作描述", "", f"{BASE} 的可回答题在哪一步丢失：", "",
+           "| 步骤 | 题数 |", "| --- | --- |"]
+    md += [f"| {k} | {v} |" for k, v in out["losses"].items()]
+    md += ["", "候选 c（直接取前 m 段证据，不调用 7B）的算术界限：", "",
+           "| m | 现在答对 | 判断完美时最多答对 | 现在答对而必然丢失（规则允许 3） |",
+           "| --- | --- | --- | --- |"]
+    md += [f"| {k[2:]} | {v['correct_now']} | {v['best_case_correct']} | {v['certainly_lost']} |"
+           for k, v in out["bounds_c"].items()]
     (RESULTS / "e12_offline.md").write_text("\n".join(md) + "\n", "utf-8")
     print("\n".join(md))
     print(json.dumps({"counts": base["counts"], "s1_text": dict(replay)}, indent=1))
