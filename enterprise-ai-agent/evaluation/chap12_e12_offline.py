@@ -27,8 +27,10 @@ retrieved excerpt, so only passages whose token count equals the traced one are 
 Added after the verdict was known (descriptive, decides nothing): `losses` assigns each of the
 answerable tasks of the base run to the first step where it is lost, and `bounds_c` gives
 arithmetic bounds for variant c (take the first m evidence passages, no 7B call, m <= 2 as the
-judge accepts at most two): with a perfect judge, how many answerable tasks could be correct, and
-how many that are correct now would be lost for certain (gold not among them; the rule allows 3).
+judge accepts at most two), on the answerable tasks only: with a perfect judge,
+how many could be correct, and how many that are correct now would be lost for certain (gold not
+among them; the rule allows 3).
+Unanswerable tasks can move either way under c, so these are not bounds on its total net.
 Writes results/chap12/e12_offline.{json,md}.
 """
 
@@ -92,7 +94,7 @@ def analyse(run: str, gold: dict[str, dict[str, Any]]) -> dict[str, Any]:
         if not evidence:
             counts[f"{side} selector empty, no evidence"] += 1
             continue
-        docs = list(dict.fromkeys(e["doc"] for e in evidence))
+        docs = [e["doc"] for e in evidence]  # one entry per passage, as in bounds_c
         g = gold[tid].get("document") if answerable else None
         tasks[tid] = {"answerable": answerable, "type": r["type"], "s1": evidence[0]["doc"],
                       "s1_tokens": evidence[0]["tokens"], "s1_score": evidence[0]["relevance"],
@@ -235,7 +237,8 @@ def main() -> None:
            "## 以下在判定之后补充，只作描述", "", f"{BASE} 的可回答题在哪一步丢失：", "",
            "| 步骤 | 题数 |", "| --- | --- |"]
     md += [f"| {k} | {v} |" for k, v in out["losses"].items()]
-    md += ["", "候选 c（直接取前 m 段证据，不调用 7B）的算术界限：", "",
+    md += ["", "候选 c（直接取前 m 段证据，不调用 7B）在可回答题上的算术界限"
+           "（不可回答题可能变好也可能变差，不在其中）：", "",
            "| m | 现在答对 | 判断完美时最多答对 | 现在答对而必然丢失（规则允许 3） |",
            "| --- | --- | --- | --- |"]
     md += [f"| {k[2:]} | {v['correct_now']} | {v['best_case_correct']} | {v['certainly_lost']} |"

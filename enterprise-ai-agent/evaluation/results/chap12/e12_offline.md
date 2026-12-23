@@ -27,7 +27,7 @@ tune_real_e10_base 的可回答题在哪一步丢失：
 | 5 gold chosen, judge vetoed or later step | 1 |
 | 6 gold cited, data part or product wrong | 3 |
 
-候选 c（直接取前 m 段证据，不调用 7B）的算术界限：
+候选 c（直接取前 m 段证据，不调用 7B）在可回答题上的算术界限（不可回答题可能变好也可能变差，不在其中）：
 
 | m | 现在答对 | 判断完美时最多答对 | 现在答对而必然丢失（规则允许 3） |
 | --- | --- | --- | --- |
