@@ -18,7 +18,8 @@ tune_real_e10_base 的可回答题在哪一步丢失：
 | 步骤 | 题数 |
 | --- | --- |
 | 0 correct | 47 |
-| 1 gold not retrieved | 11 |
+| 1 gold not retrieved | 10 |
+| 1 rewrite asked for clarification, no retrieval | 1 |
 | 2 gold retrieved, lost in fusion / rerank / top 8 | 28 |
 | 3 gold returned, not in the evidence | 5 |
 | 4 gold in evidence, 7B chose nothing | 5 |

@@ -131,6 +131,8 @@ def losses(run: str, gold: dict[str, dict[str, Any]]) -> dict[str, int]:
             step = "0 correct"
         elif r["score"]["gold_cited"]:
             step = "6 gold cited, data part or product wrong"
+        elif rag.get("status") == "clarified":
+            step = "1 rewrite asked for clarification, no retrieval"
         elif not any(x["doc"] == g for name in ("dense", "sparse") for x in stages.get(name, [])):
             step = "1 gold not retrieved"
         elif not any(x["doc"] == g for x in retrieval.get("returned") or []):
