@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -29,10 +31,14 @@ from models.settings import Settings
 
 DEFAULT_INDEX = ROOT / ".rag_data/chap12_sample.sqlite"
 # Online-profile settings chosen on the tune split with the real model
-# (evaluation/chap12_tune_decide.py). Absent file = Project 1 defaults.
+# (evaluation/chap12_tune_decide.py). Absent file: apply_tuned keeps the Project 1 defaults, but
+# build_supervisor refuses to start the online profile (see require_tuned).
 TUNED = Path(__file__).resolve().parents[2] / "evaluation/chap12/tune/real_config.json"
 ENV_KEYS = {"top_k": "AGENT_TOP_K", "max_context_tokens": "AGENT_MAX_CONTEXT_TOKENS",
             "model": "AGENT_MODEL"}  # model: round 5 (adopted only if 14b passes its rule)
+
+
+PRIVATE_ENV = {"CHAP12_CREDENTIALS_JSON", "CHAP12_MONITOR_SUBJECTS", "CHAP12_MCP_TOKEN"}
 
 
 def chat_model(settings: Settings, name: str) -> Any:
@@ -62,10 +68,30 @@ def evidence_order(tuned: bool) -> str:
 def tuned_config() -> dict[str, Any]:
     if not TUNED.is_file():
         return {}
-    import json
-
     data: dict[str, Any] = json.loads(TUNED.read_text(encoding="utf-8")).get("adopted", {})
     return data
+
+
+def require_tuned(settings: Settings) -> None:
+    """Online, a missing file would silently drop the 14B judge and the Critic: refuse instead."""
+    if settings.profile == "offline" or tuned_config() or \
+            os.getenv("CHAP12_ALLOW_UNTUNED") == "1":
+        return
+    raise RuntimeError(f"adopted Chap12 configuration not found or empty: {TUNED}. Restore it, or "
+                       "set CHAP12_ALLOW_UNTUNED=1 to run with the Project 1 defaults.")
+
+
+def effective_config(settings: Settings) -> dict[str, Any]:
+    """What this process runs with: the adopted file plus every environment override.
+
+    Names and values of CHAP12_* / AGENT_* settings only; credentials are left out."""
+    adopted = {} if settings.profile == "offline" else tuned_config()
+    overrides = {k: v for k, v in sorted(os.environ.items())
+                 if k.startswith(("CHAP12_", "AGENT_")) and k not in PRIVATE_ENV
+                 and not k.endswith(("_KEY", "_TOKEN", "_SECRET", "_PASSWORD"))}
+    body = {"profile": settings.profile, "adopted": adopted, "env": overrides}
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    return body | {"fingerprint": digest[:12]}
 
 
 def apply_tuned(settings: Settings) -> Settings:
@@ -188,6 +214,7 @@ def build_workers(settings: Settings, path: Path,
 
 def build_supervisor(settings: Settings | None = None, path: Path | None = None) -> Supervisor:
     settings = settings or Settings.from_env()
+    require_tuned(settings)
     path = path or index_path()
     limits = budget_limits()
     rag, database = build_workers(settings, path, limits)
@@ -199,8 +226,11 @@ def build_supervisor(settings: Settings | None = None, path: Path | None = None)
             chat_model(settings, settings.model)))
         verify = tuned_config().get("verifier")
         verify_min = tuned_config().get("verifier_min_score")  # graded (round 6)
-    return Supervisor({"rag": rag, "database": database}, database.catalog, limits,
-                      critic=critic, verifier=verifier, verify=verify, verify_min=verify_min)
+    supervisor = Supervisor({"rag": rag, "database": database}, database.catalog, limits,
+                            critic=critic, verifier=verifier, verify=verify,
+                            verify_min=verify_min)
+    supervisor.config = effective_config(settings)
+    return supervisor
 
 
 def controller_model_name() -> str:

@@ -91,6 +91,7 @@ class Supervisor:
         self.verifier = verifier  # AnswerVerifier (online profile only)
         self.verify = verify  # defaults for verifier_mode(); env CHAP12_VERIFIER overrides
         self.verify_min = verify_min  # graded minimum score (round 6)
+        self.config: dict[str, Any] = {}  # set by the factory; shown to monitoring subjects
 
     async def run(self, request: AnalysisRequest, ctx: TrustedContext,
                   on_event: Callable[[TraceEvent], None] | None = None) -> FinalResponse:
@@ -193,7 +194,11 @@ class Supervisor:
             return list(lookup(docs, ctx)) if lookup is not None else []
 
         try:
-            found = await asyncio.to_thread(review, rag, db, products)
+            with metered(budget, "critic"):  # its product lookup is SQL like any other
+                found = await asyncio.to_thread(review, rag, db, products)
+        except BudgetExhausted as exc:
+            event("critic", "skipped", exc.kind)  # results kept, unreviewed
+            return
         except Exception as exc:  # the Critic must never break a result
             LOGGER.exception("Critic failed run=%s", run_id)
             event("critic", "error", type(exc).__name__)
@@ -256,8 +261,10 @@ class Supervisor:
             event("verifier", "verdict",
                   "undecided" if verdict is None else "answers" if verdict else "rejected")
         if reject:
+            # The withheld text must not leave through worker_results either; the IDs stay.
             results[rag.task_id] = rag.model_copy(update={
                 "status": "no_data",
+                "payload": rag.payload.model_copy(update={"answer": "", "citations": []}),
                 "error": WorkerError.model_validate({
                     "category": "invalid_evidence",
                     "message": "答案核验未通过：引用内容没有回答这个问题，已拒答"})})
