@@ -82,6 +82,59 @@ def test_general_threshold_counts_when_no_calibrated_one_applies(
     assert config(sample_index)["fingerprint"] != before
 
 
+URL = f"https://u:{MARK}@h/x?k={MARK}"
+ENUMERATED = [name for name, _, _ in factory.CHOICES]
+FREE_TEXT = ["AGENT_MODEL", "CHAP12_JUDGE_MODEL", "CHAP12_SELECTOR_MODEL",
+             "CHAP12_SELECT_FALLBACK", "AGENT_EMBEDDING_MODEL", "AGENT_COLLECTION"]
+
+
+@pytest.mark.parametrize("name", ENUMERATED)
+def test_unknown_choice_is_refused_without_repeating_it(
+        sample_index: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, URL)
+    with pytest.raises(ValueError, match=name) as raised:
+        config(sample_index)
+    assert MARK not in str(raised.value)
+    monkeypatch.setenv(name, "")  # empty means not configured
+    config(sample_index)
+
+
+@pytest.mark.parametrize("key", [key for _, key, _ in factory.CHOICES if key])
+def test_unknown_choice_in_the_adopted_file_is_refused(
+        sample_index: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+    adopted = json.loads(factory.TUNED.read_text("utf-8"))["adopted"]
+    path = tmp_path / "real_config.json"
+    path.write_text(json.dumps({"adopted": adopted | {key: URL}}))
+    monkeypatch.setattr(factory, "TUNED", path)
+    with pytest.raises(ValueError, match=f"adopted.{key}") as raised:
+        config(sample_index)
+    assert MARK not in str(raised.value)
+
+
+@pytest.mark.parametrize("name", FREE_TEXT)
+def test_url_in_a_free_text_setting_is_not_shown(
+        sample_index: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, URL)
+    assert MARK not in json.dumps(config(sample_index))
+
+
+def test_snapshot_filters_text_even_if_the_startup_check_is_bypassed(
+        sample_index: Path) -> None:
+    supervisor = factory.build_supervisor(Settings.from_env(), sample_index)
+    agent = supervisor.workers["rag"].agent  # type: ignore[attr-defined]
+    agent.retriever.choice = agent.retriever.rerank_prior = URL
+    agent.selector.prompt_version = URL
+    supervisor.workers["database"].index.manifest = {  # type: ignore[attr-defined]
+        "scope": URL, "seed": URL, "document_count": URL, "source_sha256": URL}
+    assert MARK not in json.dumps(snapshot.describe(supervisor, "ollama"))
+
+
+def test_every_choice_lists_the_adopted_value() -> None:
+    adopted = factory.tuned_config()
+    for _, key, allowed in factory.CHOICES:
+        assert key is None or adopted.get(key) in (None, *allowed)
+
+
 def test_adopted_file_is_not_passed_through(sample_index: Path, tmp_path: Path,
                                             monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "real_config.json"

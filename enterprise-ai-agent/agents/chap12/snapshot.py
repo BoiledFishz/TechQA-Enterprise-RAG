@@ -2,8 +2,10 @@
 
 Used by GET /v1/chap12/stats (monitoring subjects) to tell whether two runs used the same
 settings. Every field below is named explicitly: environment variables, URLs, file paths and
-the adopted file are never copied, so a credential in one of them cannot get out, and an unused
-variable cannot change the fingerprint.
+the adopted file are never copied, and an unused variable cannot change the fingerprint. Text
+fields are limited to known values or to the form of a model name or build identifier; anything
+else, such as a URL, shows as "unrecognized". (A bare token configured as a model name has the
+form of a model name and would show.)
 
 The fingerprint covers these settings only. It does not cover the code version, model weights
 behind a model name, service addresses, the full content of the index (its build identity is
@@ -24,6 +26,11 @@ from agents.chap12.lenient import SelectPromptV2
 from agents.chap12.verifier import verifier_mode
 
 MODEL_NAME = re.compile(r"(openrouter:)?[A-Za-z0-9][\w.\-]*(/[\w.\-]+)?(:[\w.\-]+)?")
+PLAIN = re.compile(r"[\w.\-]{1,100}")
+RERANKERS = ("nomic", "lexical", "minilm", "ce_minilm", "ce_bge", "ce_minilm_order",
+             "ce_bge_order", "e5_order")
+RERANK_PRIORS = ("bm25", "fused", "max")
+JUDGE_PROMPTS = ("v1", "v2", "v3")
 INDEX_FIELDS = ("scope", "seed", "document_count", "source_sha256")
 DENSE_FIELDS = ("embedding_id", "documents", "chunks")
 
@@ -34,6 +41,17 @@ def model_name(value: Any) -> str | None:
         return None
     text = str(value)
     return text if len(text) <= 100 and MODEL_NAME.fullmatch(text) else "unrecognized"
+
+
+def _choice(value: Any, allowed: tuple[str, ...]) -> str | None:
+    """Second line of defence: factory.check_choices already refuses unknown values."""
+    return None if value is None else value if value in allowed else "unrecognized"
+
+
+def _plain(value: Any) -> str | None:
+    """Build identity fields (scope, seed, hash, count) read from an index manifest."""
+    return None if value is None else (
+        str(value) if PLAIN.fullmatch(str(value)) else "unrecognized")
 
 
 def _model(proxy: Any) -> dict[str, Any] | None:
@@ -73,18 +91,20 @@ def _retrieval(tool: Any) -> dict[str, Any]:
         calibrated = minilm_threshold()
     dense = getattr(tool.pipeline.dense.inner, "manifest", None)
     return out | {
-        "mode": tool.mode, "reranker": type(reranker).__name__, "calibration": tool.choice,
-        "order": type(order).__name__, "order_model": getattr(order, "choice", None),
+        "mode": tool.mode, "reranker": type(reranker).__name__,
+        "calibration": _choice(tool.choice, (*RERANKERS, "project1")),
+        "order": type(order).__name__,
+        "order_model": _choice(getattr(order, "choice", None), RERANKERS),
         "embedding_model": model_name(getattr(embedder, "model", None)),
         "semantic": getattr(ranker, "semantic", None),
         "weights": weights,
-        "prior": tool.rerank_prior, "candidate_k": config.candidate_k,
+        "prior": _choice(tool.rerank_prior, RERANK_PRIORS), "candidate_k": config.candidate_k,
         "rerank_k": config.rerank_k, "final_k": config.final_k, "rrf": config.rrf_rank_constant,
         "reranker_timeout_seconds": config.reranker_timeout_seconds,
         "threshold": relevance_threshold() if calibrated is None else calibrated,
         "fallback_threshold": acceptance_score("", "", 0.0, fallback=True)[1],
         "gap_gate": refusal_gate(tool.choice) if calibrated is not None else None,
-        "dense_index": None if not dense else {k: dense.get(k) for k in DENSE_FIELDS},
+        "dense_index": None if not dense else {k: _plain(dense.get(k)) for k in DENSE_FIELDS},
     }
 
 
@@ -100,7 +120,8 @@ def _rag(worker: Any) -> dict[str, Any]:
         "selector": type(selector).__name__,
         "select_model": _model(getattr(selector, "model", None)),
         "controlled": getattr(selector, "controlled", None),
-        "judge_model": _model(judge), "judge_prompt": getattr(selector, "prompt_version", None),
+        "judge_model": _model(judge),
+        "judge_prompt": _choice(getattr(selector, "prompt_version", None), JUDGE_PROMPTS),
         "fallback_model": _model(getattr(fallback, "model", None)),
         "explain_refusal": getattr(selector, "explain_refusal", None),
         "compressor": type(compressor).__name__, "max_context_tokens": compressor.max_tokens,
@@ -123,7 +144,7 @@ def describe(supervisor: Any, profile: str) -> dict[str, Any]:
                      "model": _model(supervisor.verifier.model) if active else None},
         "rag": _rag(supervisor.workers["rag"]),
         "database": {
-            "index": {k: database.index.manifest.get(k) for k in INDEX_FIELDS},
+            "index": {k: _plain(database.index.manifest.get(k)) for k in INDEX_FIELDS},
             "statement_timeout_seconds": database.statement_timeout,
             "max_retries": database.max_retries,
             "product_pick": database.pick_mode if picker is not None else "off",
