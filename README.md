@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-在 IBM TechQA 官方数据（801,996 篇 IBM TechNote）上搭建的企业级 RAG 系统：MiniLM/Faiss 语义检索与 SQLite FTS5 BM25 并行召回，RRF 融合后用 nomic 重排，带引用校验、拒答与澄清；上层有单 Agent、Planner/ReAct/Critic 的 Agentic 版本，以及 Supervisor–Worker 多 Agent（RAG Worker + 数据库 Worker）。阈值和参数只在调参集上选择，评测集只用于报告，每次改动先登记采用规则再运行；最近一轮问题定位实验（E1–E11）的过程与结论见 [specs/chap12-supervisor](specs/chap12-supervisor/comparison.md)。
+在 IBM TechQA 官方数据（801,996 篇 IBM TechNote）上搭建的企业级 RAG 系统：MiniLM/Faiss 语义检索与 SQLite FTS5 BM25 并行召回，RRF 融合后用 nomic 重排，带引用校验、拒答与澄清；上层有单 Agent、Planner/ReAct/Critic 的 Agentic 版本，以及 Supervisor–Worker 多 Agent（RAG Worker + 数据库 Worker）。阈值和参数只在调参集上选择，评测集只用于报告，每次改动先登记采用规则再运行；问题定位实验（E1–E12）的过程与结论见 [specs/chap12-supervisor](specs/chap12-supervisor/comparison.md)。
 
 **官方 dev 310 题检索结果**（全量 801,996 篇文档、3,089,056 个 Chunk；160 道有标注答案的题，文档级指标；2026-10-02）
 
@@ -32,6 +32,64 @@ flowchart TD
     L --> M[根 RAG API / Enterprise Agent / Agentic Tools]
     M --> N[带引用答案 / 澄清 / 拒答]
 ```
+
+## 当前版本：Chap12 Supervisor–Worker 服务
+
+`enterprise-ai-agent` 里的 `api.chap12_main` 是当前版本。根目录 RAG API、`api.main` 单 Agent、`api.project2_*` 和 `agentic-rag-homework` 是更早阶段的入口，保留用于对照和复现。
+
+```mermaid
+flowchart LR
+    C[客户端<br/>Bearer 凭证] --> G[准入控制<br/>在途 1 / 排队 4]
+    G --> S[Supervisor<br/>按 goal 确定性分派<br/>请求预算 150 秒]
+    S -->|explain| R[RAG Worker]
+    S -->|data| D[DB Worker<br/>4 个只读参数化模板]
+    R --> R1[BM25 + 向量<br/>RRF / nomic 重排]
+    R1 --> R2[7B 选证据<br/>14B 判断]
+    R2 --> K[Critic<br/>核对引用与产品]
+    D --> K
+    K --> O[答案 + 引用 + 数据<br/>或拒答 / 部分完成]
+```
+
+- **权限**只来自服务端凭证，请求正文不能携带。
+- **拒答**：证据不足时拒答；检索出错时报 `failed` 或 `timeout`，不会伪装成拒答。
+- **服务**：429 / 503 准入控制、SSE 进度流、断开即取消；DB Worker 另有 [MCP 版本](enterprise-ai-agent/agents/chap12/MCP_DB_SERVER.md)。
+
+### 启动
+
+需要先装好本仓库、建好全量索引（见“安装与运行”），并在 Ollama 中准备 `qwen2.5:7b`、`qwen2.5:14b` 和 `nomic-embed-text`。
+
+```powershell
+cd enterprise-ai-agent
+# 只在第一次运行时建库；--output 换到新目录，因为仓库里已有题目文件，脚本不会覆盖
+python -m evaluation.chap12_build_sample --output ../.rag_data/chap12_sample_metadata
+python -m evaluation.chap12_build_dense --index ../.rag_data/chap12_sample.sqlite
+
+$env:AGENT_PROFILE = "ollama"        # offline 不需要模型，用规则改写和抽取式回答
+$env:CHAP12_CREDENTIALS_JSON = python -m api.chap12_demo_credentials demo
+python -m uvicorn api.chap12_main:app --host 127.0.0.1 --port 8765 --workers 1
+```
+
+```powershell
+$body = @{ query = "How do I change the default 'fit content by' behaviour of Daeja viewer in IBM Content Navigator, to fit content by height or width?"; goal = "explain_and_data" } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8765/v1/chap12/analyze -Method Post -ContentType application/json -Headers @{ Authorization = "Bearer demo" } -Body $body
+```
+
+`goal` 取 `explain`、`data` 或 `explain_and_data`；流式接口为 `/v1/chap12/analyze/stream`。示例题的标准文档在样本索引内；索引只有约 6,600 篇，随意提问很可能得到拒答或部分完成。索引或采用配置缺失时服务拒绝启动。首个请求要等 Ollama 加载模型，可能超时，建议先预加载。准入控制只在单进程内有效，请保持 `--workers 1`。参数见 [CHAP12_SERVICE.md](enterprise-ai-agent/api/CHAP12_SERVICE.md)。
+
+### 结果
+
+都在每份约 6,600 篇的样本索引上测得，不是全量库。
+
+| 问题 | 结果 |
+|---|---|
+| 当前配置（调参集 150 题） | 答对 66；改用 14B 判断前为 51（净胜 15），平均延迟从 11.9 秒升到 40.6 秒 |
+| 当前配置（评测集 90 题） | 答对率 0.567，95% 区间 [0.47, 0.67] |
+| 同样的工具，单 Agent 能否替代？ | 46 对 39（90 题，p = 0.039）；剔除一段 Ollama 故障后 p = 0.070。净优势主要在组合题 |
+| 一张 6 GB 显卡能撑多少？ | 约每分钟 1 个完成请求；实测 1、2、4 并发，完成数没有提高，只是更多请求排队或被拒 |
+| 错在哪里？ | 112 道可回答题错 65 道：44 道在模型看到证据前就丢了标准文档，17 道证据已给出但没选中 |
+| 单独改善一层够吗？ | 不够。换更好的重排后排序层损失从 22 降到 12，答对数不变；直接给标准文档也只对 71/112 |
+
+局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 
 ---
 
@@ -129,7 +187,7 @@ CPU 也可运行但较慢。`python scripts/verify_semantic_fixture.py` 用提�
 `techqa_nomic_v3` 集合。设置 `RAG_BACKEND=local` 可将根 API 指向该格式测试语义库；默认
 `RAG_BACKEND=techqa` 查询全量库。不能把格式测试库与全量库的结果混为一谈。
 
-启动服务（从各自目录运行）：
+早期阶段的服务（当前版本见上文“Chap12 Supervisor–Worker 服务”；从各自目录运行）：
 
 ```powershell
 # 根项目，8000

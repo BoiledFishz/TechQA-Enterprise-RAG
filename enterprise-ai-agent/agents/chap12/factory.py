@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from agents.chap12.openrouter import OpenRouterModel, is_openrouter
 from agents.chap12.product_pick import ProductPicker, pick_mode
 from agents.chap12.rag_worker import RagWorker
 from agents.chap12.single_agent import OllamaToolChat, SingleAgent
+from agents.chap12.snapshot import JUDGE_PROMPTS, RERANK_PRIORS, RERANKERS, describe
 from agents.chap12.strict_selector import StrictSelector, selector_mode
 from agents.chap12.supervisor import Supervisor
 from agents.chap12.verifier import AnswerVerifier
@@ -29,7 +31,8 @@ from models.settings import Settings
 
 DEFAULT_INDEX = ROOT / ".rag_data/chap12_sample.sqlite"
 # Online-profile settings chosen on the tune split with the real model
-# (evaluation/chap12_tune_decide.py). Absent file = Project 1 defaults.
+# (evaluation/chap12_tune_decide.py). Absent file: apply_tuned keeps the Project 1 defaults, but
+# build_supervisor refuses to start the online profile (see require_tuned).
 TUNED = Path(__file__).resolve().parents[2] / "evaluation/chap12/tune/real_config.json"
 ENV_KEYS = {"top_k": "AGENT_TOP_K", "max_context_tokens": "AGENT_MAX_CONTEXT_TOKENS",
             "model": "AGENT_MODEL"}  # model: round 5 (adopted only if 14b passes its rule)
@@ -62,10 +65,46 @@ def evidence_order(tuned: bool) -> str:
 def tuned_config() -> dict[str, Any]:
     if not TUNED.is_file():
         return {}
-    import json
-
     data: dict[str, Any] = json.loads(TUNED.read_text(encoding="utf-8")).get("adopted", {})
     return data
+
+
+def require_tuned(settings: Settings) -> None:
+    """Online, a missing file would silently drop the 14B judge and the Critic: refuse instead."""
+    if settings.profile == "offline" or tuned_config() or \
+            os.getenv("CHAP12_ALLOW_UNTUNED") == "1":
+        return
+    raise RuntimeError(f"adopted Chap12 configuration not found or empty: {TUNED}. Restore it, or "
+                       "set CHAP12_ALLOW_UNTUNED=1 to run with the Project 1 defaults.")
+
+
+# Settings with a fixed set of values: (environment variable, key in the adopted file, values).
+CHOICES: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
+    ("CHAP12_RERANKER", "reranker", RERANKERS),
+    ("CHAP12_RERANK_PRIOR", "rerank_prior", RERANK_PRIORS),
+    ("CHAP12_SELECTOR", "selector", ("project1", "strict", "judged")),
+    ("CHAP12_JUDGE_PROMPT", "judge_prompt", JUDGE_PROMPTS),
+    ("CHAP12_SELECT_PROMPT", "select_prompt", ("v1", "v2")),
+    ("CHAP12_EVIDENCE_ORDER", "evidence_order", ("depth", "breadth")),
+    ("CHAP12_CRITIC", None, ("on", "off")),
+    ("CHAP12_VERIFIER", None, ("on", "off", "graded")),
+    ("CHAP12_PRODUCT_PICK", None, ("off", "fallback", "first")),
+    ("TECHQA_GENERATION", None, ("extractive", "controlled")),
+    ("TECHQA_RERANKER", None, ("nomic", "lexical")),
+)
+
+
+def check_choices(settings: Settings) -> None:
+    """Refuse an unknown value instead of silently using a default.
+
+    The message names the setting and the allowed values, never the value itself: it may be a
+    misplaced credential. Unset or empty means "not configured"."""
+    adopted = {} if settings.profile == "offline" else tuned_config()
+    for variable, key, allowed in CHOICES:
+        for source, value in ((variable, os.getenv(variable)),
+                              (f"adopted.{key}", adopted.get(key) if key else None)):
+            if value not in (None, "") and value not in allowed:
+                raise ValueError(f"{source} has an unknown value; allowed: {', '.join(allowed)}")
 
 
 def apply_tuned(settings: Settings) -> Settings:
@@ -174,6 +213,7 @@ def build_rag_agent(settings: Settings, path: Path, override: Any | None = None,
 def build_workers(settings: Settings, path: Path,
                   limits: BudgetLimits) -> tuple[RagWorker, DatabaseQueryWorker]:
     """The two Workers exactly as the Supervisor uses them (shared with experiment A)."""
+    check_choices(settings)
     picker = None
     mode = pick_mode()
     if settings.profile != "offline" and mode != "off":
@@ -188,6 +228,7 @@ def build_workers(settings: Settings, path: Path,
 
 def build_supervisor(settings: Settings | None = None, path: Path | None = None) -> Supervisor:
     settings = settings or Settings.from_env()
+    require_tuned(settings)
     path = path or index_path()
     limits = budget_limits()
     rag, database = build_workers(settings, path, limits)
@@ -199,8 +240,11 @@ def build_supervisor(settings: Settings | None = None, path: Path | None = None)
             chat_model(settings, settings.model)))
         verify = tuned_config().get("verifier")
         verify_min = tuned_config().get("verifier_min_score")  # graded (round 6)
-    return Supervisor({"rag": rag, "database": database}, database.catalog, limits,
-                      critic=critic, verifier=verifier, verify=verify, verify_min=verify_min)
+    supervisor = Supervisor({"rag": rag, "database": database}, database.catalog, limits,
+                            critic=critic, verifier=verifier, verify=verify,
+                            verify_min=verify_min)
+    supervisor.config = describe(supervisor, settings.profile)
+    return supervisor
 
 
 def controller_model_name() -> str:

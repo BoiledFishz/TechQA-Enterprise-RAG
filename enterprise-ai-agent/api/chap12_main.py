@@ -28,13 +28,19 @@ import json
 import logging
 import os
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
-from agents.chap12.contracts import AnalysisRequest, FinalResponse, TrustedContext
+from agents.chap12.contracts import (
+    CONTRACT_VERSION,
+    AnalysisRequest,
+    FinalResponse,
+    TrustedContext,
+)
 from api.chap12_admission import AdmissionController, AdmissionLimits, Overloaded, QueueTimeout
 
 LOGGER = logging.getLogger(__name__)
@@ -75,8 +81,18 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
                credentials: dict[str, TrustedContext] | None = None,
                admission: AdmissionLimits | None = None,
                monitors: set[tuple[str, str]] | None = None) -> FastAPI:
-    app = FastAPI(title="Chap12 Supervisor-Worker", version="chap12-v1")
     state: dict[str, Any] = {}
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Build before the first request: loading the index and encoder blocks the event loop
+        # and would not count against any request's deadline. A failure stops the server.
+        config = getattr(supervisor(), "config", {})
+        LOGGER.info("Chap12 ready, configuration %s", config.get("fingerprint", "unknown"))
+        yield
+
+    app = FastAPI(title="Chap12 Supervisor-Worker", version=CONTRACT_VERSION,
+                  lifespan=lifespan)
     gate = AdmissionController(admission or AdmissionLimits.from_env())
     app.state.admission = gate
 
@@ -209,7 +225,9 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
         # Global, live load is operational data: only for monitoring subjects.
         if subject(ctx) not in allowed_monitors:
             raise HTTPException(403, "monitoring permission required")
-        return JSONResponse(gate.stats(), headers={"Cache-Control": "no-store"})
+        config = getattr(state.get("supervisor"), "config", {})
+        return JSONResponse(gate.stats() | {"config": config},
+                            headers={"Cache-Control": "no-store"})
 
     return app
 
