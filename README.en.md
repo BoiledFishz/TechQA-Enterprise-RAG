@@ -58,14 +58,17 @@ Run it once the repository is installed and the full index is built (see Quick s
 
 ```powershell
 cd enterprise-ai-agent
-python -m evaluation.chap12_build_sample                                          # 6,612-document sample index
-python -m evaluation.chap12_build_dense --index ../.rag_data/chap12_sample.sqlite # vectors
+# First run only. --output names a new directory: the repository already holds the question
+# files and the script never overwrites them.
+python -m evaluation.chap12_build_sample --output ../.rag_data/chap12_sample_metadata
+python -m evaluation.chap12_build_dense --index ../.rag_data/chap12_sample.sqlite
+
 $env:AGENT_PROFILE = "ollama"        # "offline" needs no model: rule rewrite, extractive answers
 $env:CHAP12_CREDENTIALS_JSON = python -m api.chap12_demo_credentials demo
 python -m uvicorn api.chap12_main:app --host 127.0.0.1 --port 8765 --workers 1
 ```
 
-Then `POST /v1/chap12/analyze` with `Authorization: Bearer demo` and `{"query": "...", "goal": "explain"}`; `goal` is `explain`, `data` or `explain_and_data`. The service refuses to start when the index or the adopted configuration is missing. The first request waits for Ollama to load the models and may time out, so preload them. Keep `--workers 1`: admission control works within one process.
+Then `POST /v1/chap12/analyze` with `Authorization: Bearer demo` and a body such as `{"query": "How do I change the default 'fit content by' behaviour of Daeja viewer in IBM Content Navigator, to fit content by height or width?", "goal": "explain_and_data"}`; `goal` is `explain`, `data` or `explain_and_data`. The labelled document for this question is in the sample index; with only about 6,600 documents, arbitrary questions are often refused or partly completed. The service refuses to start when the index or the adopted configuration is missing. The first request waits for Ollama to load the models and may time out, so preload them. Keep `--workers 1`: admission control works within one process.
 
 **Results**, all on sample indexes of about 6,600 documents, not the full corpus:
 
@@ -74,7 +77,7 @@ Then `POST /v1/chap12/analyze` with `Authorization: Bearer demo` and `{"query": 
 | Current configuration, tuning split (150) | 66 correct, against 51 before the 14B judge (net +15); mean latency rose from 11.9 s to 40.6 s |
 | Current configuration, evaluation split (90) | 0.567 correct, 95% CI [0.47, 0.67] |
 | Can a single agent with the same tools replace it? | 46 vs 39 of 90 (p = 0.039); p = 0.070 without a window of Ollama failures. The advantage is mostly on combined tasks |
-| What can one 6 GB GPU serve? | About one completed request per minute; more concurrency only adds queueing or rejections |
+| What can one 6 GB GPU serve? | About one completed request per minute; at 1, 2 and 4 concurrent clients throughput did not rise, more requests queued or were rejected |
 | Where are answers lost? | 65 of 112 answerable questions are wrong: 44 lose the labelled document before the model sees evidence, 17 have it but do not select it |
 | Is fixing one layer enough? | No. A better reranker cut ranking losses from 22 to 12 with no more correct answers; handing over the labelled document still gives only 71/112 |
 

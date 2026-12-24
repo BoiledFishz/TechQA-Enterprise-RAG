@@ -60,19 +60,21 @@ flowchart LR
 
 ```powershell
 cd enterprise-ai-agent
-python -m evaluation.chap12_build_sample                                          # 6,612 篇样本索引
-python -m evaluation.chap12_build_dense --index ../.rag_data/chap12_sample.sqlite # 向量
+# 只在第一次运行时建库；--output 换到新目录，因为仓库里已有题目文件，脚本不会覆盖
+python -m evaluation.chap12_build_sample --output ../.rag_data/chap12_sample_metadata
+python -m evaluation.chap12_build_dense --index ../.rag_data/chap12_sample.sqlite
+
 $env:AGENT_PROFILE = "ollama"        # offline 不需要模型，用规则改写和抽取式回答
 $env:CHAP12_CREDENTIALS_JSON = python -m api.chap12_demo_credentials demo
 python -m uvicorn api.chap12_main:app --host 127.0.0.1 --port 8765 --workers 1
 ```
 
 ```powershell
-$body = @{ query = "Why are environment variables no longer picked up after upgrading Streams to 4.1.1.1?"; goal = "explain_and_data" } | ConvertTo-Json
+$body = @{ query = "How do I change the default 'fit content by' behaviour of Daeja viewer in IBM Content Navigator, to fit content by height or width?"; goal = "explain_and_data" } | ConvertTo-Json
 Invoke-RestMethod http://127.0.0.1:8765/v1/chap12/analyze -Method Post -ContentType application/json -Headers @{ Authorization = "Bearer demo" } -Body $body
 ```
 
-`goal` 取 `explain`、`data` 或 `explain_and_data`；流式接口为 `/v1/chap12/analyze/stream`。索引或采用配置缺失时服务拒绝启动。首个请求要等 Ollama 加载模型，可能超时，建议先预加载。准入控制只在单进程内有效，请保持 `--workers 1`。参数见 [CHAP12_SERVICE.md](enterprise-ai-agent/api/CHAP12_SERVICE.md)。
+`goal` 取 `explain`、`data` 或 `explain_and_data`；流式接口为 `/v1/chap12/analyze/stream`。示例题的标准文档在样本索引内；索引只有约 6,600 篇，随意提问很可能得到拒答或部分完成。索引或采用配置缺失时服务拒绝启动。首个请求要等 Ollama 加载模型，可能超时，建议先预加载。准入控制只在单进程内有效，请保持 `--workers 1`。参数见 [CHAP12_SERVICE.md](enterprise-ai-agent/api/CHAP12_SERVICE.md)。
 
 ### 结果
 
@@ -83,7 +85,7 @@ Invoke-RestMethod http://127.0.0.1:8765/v1/chap12/analyze -Method Post -ContentT
 | 当前配置（调参集 150 题） | 答对 66；改用 14B 判断前为 51（净胜 15），平均延迟从 11.9 秒升到 40.6 秒 |
 | 当前配置（评测集 90 题） | 答对率 0.567，95% 区间 [0.47, 0.67] |
 | 同样的工具，单 Agent 能否替代？ | 46 对 39（90 题，p = 0.039）；剔除一段 Ollama 故障后 p = 0.070。净优势主要在组合题 |
-| 一张 6 GB 显卡能撑多少？ | 约每分钟 1 个完成请求；加并发只会让请求排队或被拒 |
+| 一张 6 GB 显卡能撑多少？ | 约每分钟 1 个完成请求；实测 1、2、4 并发，完成数没有提高，只是更多请求排队或被拒 |
 | 错在哪里？ | 112 道可回答题错 65 道：44 道在模型看到证据前就丢了标准文档，17 道证据已给出但没选中 |
 | 单独改善一层够吗？ | 不够。换更好的重排后排序层损失从 22 降到 12，答对数不变；直接给标准文档也只对 71/112 |
 

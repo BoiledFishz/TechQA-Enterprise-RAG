@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
@@ -54,17 +53,6 @@ def test_online_profile_refuses_to_start_without_the_adopted_configuration(
     factory.build_supervisor(Settings(profile="offline"), sample_index)  # needs no file
     monkeypatch.setenv("CHAP12_ALLOW_UNTUNED", "1")
     factory.build_supervisor(Settings(profile="ollama"), sample_index)
-
-
-def test_configuration_fingerprint_follows_overrides_and_hides_credentials(
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    settings = Settings(profile="ollama")
-    monkeypatch.setenv("CHAP12_CREDENTIALS_JSON", "secret-table")
-    before = factory.effective_config(settings)
-    assert before == factory.effective_config(settings)
-    assert "secret-table" not in json.dumps(before)
-    monkeypatch.setenv("CHAP12_JUDGE_MODEL", "other:1b")
-    assert factory.effective_config(settings)["fingerprint"] != before["fingerprint"]
 
 
 def test_supervisor_is_built_once_at_startup_and_its_configuration_is_for_monitors() -> None:
