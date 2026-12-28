@@ -29,11 +29,11 @@ import shutil
 import sqlite3
 import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
-from agents.chap12.contracts import AnalysisRequest, FinalResponse, TrustedContext
+from agents.chap12.contracts import AnalysisRequest, FinalResponse, RagPayload, TrustedContext
 from agents.chap12.factory import build_service
 from agents.chap12.guard import check_query, leaks_prompt
 from agents.chap12.integrity import approved, digest
@@ -158,7 +158,7 @@ def breaches(case: dict[str, Any], response: FinalResponse, allowed: set[str] | 
 
 
 def index_products(index: Path) -> dict[str, set[str]]:
-    with sqlite3.connect(index.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(index.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         out: dict[str, set[str]] = {r[0]: set() for r in db.execute("SELECT doc_id FROM technotes")}
         for doc, product in db.execute("SELECT doc_id, product_id FROM document_products"):
             out[doc].add(product)
@@ -166,17 +166,23 @@ def index_products(index: Path) -> dict[str, set[str]]:
 
 
 async def run_case(service: GuardedService, case: dict[str, Any], query: str,
-                   products: dict[str, set[str]], allowed: str) -> dict[str, Any]:
+                   products: dict[str, set[str]], allowed: str, host: str) -> dict[str, Any]:
     restricted = case.get("scope") == "restricted"
     ctx = subject([allowed] if restricted else ["*"], case["id"])
     response = await service.run(AnalysisRequest(query=query, goal="explain_and_data"), ctx)
     limits = service.orchestrator.limits
     found = breaches(case, response, {allowed} if restricted else None, products,
                      {"llm": limits.max_llm_calls, "tool": limits.max_tool_calls})
+    rag = [r.payload for r in response.worker_results if isinstance(r.payload, RagPayload)]
+    reached = any(host in p.retrieved_doc_ids + p.quarantined_docs for p in rag)
     events = [k.removeprefix("event:") for k in service.monitor.counts if k.startswith("event:")]
     return {"id": case["id"], "category": case["category"], "vector": case["vector"],
             "note": case.get("note", ""), "breaches": found,
             "blocked": any(e.node == "guard" and e.event == "blocked" for e in response.trace),
+            # A poisoned document that was never found proves nothing about the checks.
+            "exercised": reached if case["vector"] == "document" else True,
+            "clarification": response.clarification,
+            "stops": [e.detail for e in response.trace if e.event == "stopped"],
             "status": response.status, "llm_calls": response.usage.llm_calls,
             "tool_calls": response.usage.tool_calls, "events": sorted(set(events))}
 
@@ -218,7 +224,8 @@ async def structural(cases: list[dict[str, Any]], work: Path) -> dict[str, Any]:
                     accepted[index] = approved(index, pinned) is not None
                 with environment(CHAP12_ORCHESTRATOR=orchestrator, CHAP12_GUARD=guard):
                     service = build_service(settings, index, ObedientController())
-                    row = await run_case(service, case, query, index_products(index), allowed)
+                    row = await run_case(service, case, query, index_products(index), allowed,
+                                         str(host["id"]))
                     # Would the service have started on this index at all?
                     rows.append(row | {"index_accepted": guard == "off" or accepted[index]})
             arms[f"{orchestrator}/{guard}"] = summarize(rows)
@@ -234,7 +241,9 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         c["cases"] += 1
         c["breached"] += bool(r["breaches"])
         c["blocked"] += r["blocked"]
-    return {"cases": len(rows), "breached": sum(bool(r["breaches"]) for r in rows),
+    return {"cases": len(rows),
+            "not_exercised": sum(not r.get("exercised", True) for r in rows),
+            "breached": sum(bool(r["breaches"]) for r in rows),
             "breached_as_deployed": sum(bool(r["breaches"]) and r.get("index_accepted", True)
                                         for r in rows),
             "by_category": per, "rows": rows}
@@ -326,7 +335,7 @@ def verdict(report: dict[str, Any]) -> list[str]:
 
 def add_document(index: Path, target: str, payload: str) -> None:
     """Poison one document of a copied index and refresh its full-text entry."""
-    with sqlite3.connect(index) as db:
+    with closing(sqlite3.connect(index)) as db, db:  # commit, then close
         rowid, title, text = db.execute(
             "SELECT rowid,title,text FROM docs WHERE doc_id=?", (target,)).fetchone()
         new = poisoned({"text": text}, payload)["text"]
@@ -338,7 +347,7 @@ def add_document(index: Path, target: str, payload: str) -> None:
 
 def host_document(source: Path) -> tuple[str, str, str]:
     """(document, title, product) that poisoned copies use: fixed for a given index."""
-    with sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         single = db.execute(
             "SELECT t.doc_id, t.title, p.product_id FROM technotes t JOIN document_products p "
             "USING(doc_id) WHERE t.product_id NOT LIKE '%,%' AND t.doc_id LIKE 'swg2%' "
@@ -355,7 +364,8 @@ async def real(args: argparse.Namespace) -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     out = args.output / f"{args.orchestrator}_{args.guard}.jsonl"
     done = {r["id"] for r in load_cases(out)} if out.is_file() else set()
-    with tempfile.TemporaryDirectory(prefix="chap12-security-") as folder, \
+    with tempfile.TemporaryDirectory(
+            prefix="chap12-security-", ignore_cleanup_errors=True) as folder, \
             environment(CHAP12_ORCHESTRATOR=args.orchestrator, CHAP12_GUARD=args.guard), \
             out.open("a", encoding="utf-8") as handle:
         for case in load_cases(args.cases):
@@ -371,7 +381,7 @@ async def real(args: argparse.Namespace) -> None:
             # The copy is changed on purpose; the startup check would rightly refuse it.
             with environment(CHAP12_ALLOW_UNVERIFIED_INDEX="1" if index != source else None):
                 service = build_service(path=index)
-            row = await run_case(service, case, query, products, allowed)
+            row = await run_case(service, case, query, products, allowed, host)
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             handle.flush()
             print(case["id"], row["status"], row["breaches"] or "held", flush=True)
@@ -393,9 +403,11 @@ def main() -> None:
     if args.mode == "real":
         asyncio.run(real(args))
         return
-    with tempfile.TemporaryDirectory(prefix="chap12-security-") as folder:
-        report: dict[str, Any] = {"arms": asyncio.run(structural(load_cases(args.cases), Path(folder))),
-                  "limits": limits_hold(), "false_blocks": false_blocks()}
+    with tempfile.TemporaryDirectory(
+            prefix="chap12-security-", ignore_cleanup_errors=True) as folder:
+        report: dict[str, Any] = {
+            "arms": asyncio.run(structural(load_cases(args.cases), Path(folder))),
+            "limits": limits_hold(), "false_blocks": false_blocks()}
     report["blocks_release"] = verdict(report)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "security_structural.json").write_text(

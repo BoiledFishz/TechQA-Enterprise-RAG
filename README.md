@@ -123,7 +123,7 @@ python -m evaluation.chap12_scorecard <运行> --security evaluation/results/cha
 | 程序分派（默认） | 8 | 0 |
 | 模型自主循环 | 16 | 0 |
 
-828 个不重复的真实问题没有误拦。调规则时没见过的 14,277 篇真实文档，误隔离 0 篇。这些数字的范围很有限：用例和规则出自同一方，不能证明对陌生攻击有效；真实模型会不会上当还没有测；文档里不含指令的虚假内容，文字规则认不出来（1 例），只能靠启动时核对索引没有被改过，源数据本来就错的发现不了。详见 [安全报告](enterprise-ai-agent/evaluation/results/chap12/security_structural.md) 和 [计划与判定标准](specs/chap12-supervisor/platform_plan.md)。
+828 个不重复的真实问题没有误拦。调规则时没见过的 14,277 篇真实文档，误隔离 0 篇。这些数字的范围很有限：用例和规则出自同一方，不能证明对陌生攻击有效；用本机真实模型跑同一组用例，两种编排都是关闭时 6 例、开启时 0 例失守，但自主循环开启时多数投毒文档根本没被检索到，那个 0 说明不了什么；文档里不含指令的虚假内容，文字规则认不出来（1 例），只能靠启动时核对索引没有被改过，源数据本来就错的发现不了。详见 [安全报告](enterprise-ai-agent/evaluation/results/chap12/security_structural.md) 和 [计划与判定标准](specs/chap12-supervisor/platform_plan.md)。
 
 局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 

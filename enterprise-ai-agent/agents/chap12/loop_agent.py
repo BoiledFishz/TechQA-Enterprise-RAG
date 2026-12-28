@@ -58,8 +58,8 @@ LOOP_PROMPT = (
     "one tool, read its result, then decide the next step.\n"
     "- rag_answer: searches IBM TechNotes and returns an evidence-checked answer, or a refusal.\n"
     "- db_query: one read-only query over the document catalogue for one product.\n"
-    "- ask_user: ask the user one short question. Use it only when the request names no "
-    "product, error, version or task that could be searched.\n"
+    "- ask_user: ask the user one short question. Search first; ask only when the search refused "
+    "and a missing detail (product, error code, version) would help.\n"
     "- finish: stop. Verified tool results are published automatically; you write no answer.\n"
     "Task types: explain needs rag_answer; data needs db_query with the fields of the Data "
     "request, product copied exactly; explain_and_data needs both, and for db_query then use "
@@ -174,6 +174,7 @@ class LoopAgent:
             {"role": "user", "content": user_message(request, True)}]
         seen: set[str] = set()
         repeats = idle = calls = 0
+        told_to_search = False
         for _ in range(self.max_turns):
             if not self._fit(messages, tools):
                 return None, "context_full"
@@ -192,8 +193,16 @@ class LoopAgent:
             if not work:
                 asked = next((c for c in turn.tool_calls if c.name == "ask_user"), None)
                 text = str(asked.arguments.get("question") or "").strip() if asked else ""
-                if text:
+                if text and (calls or told_to_search):
                     return text[:MAX_QUESTION], None
+                if text:
+                    # With real models (2026-12-28) many clear questions were answered with a
+                    # question instead of a search. One reminder; then the model decides.
+                    told_to_search = True
+                    event("controller", "asked_before_searching")
+                    messages.append({"role": "tool", "tool_name": "ask_user", "content": json.dumps(
+                        {"status": "rejected", "error": "search with the available tools first"})})
+                    continue
                 if any(c.name == "finish" for c in turn.tool_calls):
                     return None, None
                 idle += 1

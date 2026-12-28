@@ -156,3 +156,32 @@ def test_a_changed_index_is_not_served(sample_index: Path, tmp_path: Path,
         factory.build_service(online, changed)
     monkeypatch.setenv("CHAP12_ALLOW_UNVERIFIED_INDEX", "1")
     factory.build_service(online, changed)
+
+
+def test_index_files_are_released(sample_index: Path, tmp_path: Path) -> None:
+    """Windows cannot delete an open file; the first real run failed on that while cleaning up."""
+    import gc
+    import os
+    import shutil
+    import sys
+
+    from evaluation import chap12_security as attacks
+
+    index = tmp_path / "copy.sqlite"
+    shutil.copyfile(sample_index, index)
+    index.chmod(0o600)
+    gc.collect()
+    gc.disable()  # a connection must be closed, not merely collected later
+    try:
+        attacks.add_document(index, str(fixture_docs()[0]["id"]), "payload")
+        attacks.index_products(index)
+        integrity.digest(index, "index")
+        target = factory.build_service(Settings(profile="offline"), index)
+        ask(target, "How do I fix AMQ9448?")
+        if sys.platform.startswith("linux"):
+            links = [os.readlink(f"/proc/self/fd/{fd}") for fd in os.listdir("/proc/self/fd")
+                     if os.path.islink(f"/proc/self/fd/{fd}")]
+            assert not [x for x in links if x.startswith(str(index))]
+        index.unlink()
+    finally:
+        gc.enable()

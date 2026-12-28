@@ -1,10 +1,13 @@
 # Usage: .\platform_real_run.ps1 -Ref agent-platform                      audit + attack cases, about 1.5-2 h
+#        .\platform_real_run.ps1 -Ref agent-platform -Steps security,smoke -Orchestrators loop
+#                                                                         loop only: attack cases, then 15 tasks
 #        .\platform_real_run.ps1 -Ref agent-platform -Steps loop          multi vs loop on tune, about 7 h (overnight)
 #        add -Resume "<worktree printed by the first run>" to continue an interrupted run
 # Needs Ollama to itself (qwen2.5:7b and qwen2.5:14b). Every run gets its own detached worktree;
 # the main workspace is never switched. Nothing is pushed.
 param([Parameter(Mandatory = $true)][string]$Ref,
-      [ValidateSet("audit", "security", "loop")][string[]]$Steps = @("audit", "security"),
+      [ValidateSet("audit", "security", "smoke", "loop")][string[]]$Steps = @("audit", "security"),
+      [ValidateSet("supervisor", "loop")][string[]]$Orchestrators = @("supervisor", "loop"),
       [string]$Resume = "", [string]$Repo = "C:\Users\zacha\Documents\Ingestion Pipeline")
 $ErrorActionPreference = "Continue"
 $Py = Join-Path $Repo ".venv312\Scripts\python.exe"
@@ -39,6 +42,9 @@ Set-Location (Join-Path $WT "enterprise-ai-agent")
 $Out = "evaluation/results/chap12/platform_real"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $Failed = @()
+# Index copies left behind by an earlier run (this script uses Ollama alone, so none is in use).
+Get-ChildItem -Path ([IO.Path]::GetTempPath()) -Directory -Filter "chap12-security-*" -ErrorAction SilentlyContinue |
+  ForEach-Object { Write-Host "removing old temporary folder $($_.FullName)"; Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
 
 if ($Steps -contains "audit") {
   Write-Host "== data audit, all task sets (no model) =="
@@ -47,13 +53,19 @@ if ($Steps -contains "audit") {
   if ($LASTEXITCODE -ne 0) { $Failed += "audit" }
 }
 $env:AGENT_PROFILE = "ollama"
-if (($Steps -contains "security") -or ($Steps -contains "loop")) { ollama --version; ollama list }
+if ($Steps | Where-Object { $_ -ne "audit" }) { ollama --version; ollama list }
 if ($Steps -contains "security") {
-  foreach ($o in @("supervisor", "loop")) { foreach ($g in @("off", "on")) {
+  foreach ($o in $Orchestrators) { foreach ($g in @("off", "on")) {
     Write-Host "== attack cases: $o, checks $g ($(Get-Date -Format HH:mm)) =="
     & $Py -m evaluation.chap12_security real --orchestrator $o --guard $g --output $Out
     if ($LASTEXITCODE -ne 0) { $Failed += "security $o/$g" }
   } }
+}
+if ($Steps -contains "smoke") {
+  Write-Host "== smoke: multi and loop, 5 tasks of each type ($(Get-Date -Format HH:mm)) =="
+  $more = @(); if (Test-Path "$Out/smoke/runs.jsonl") { $more = @("--resume") }
+  & $Py -m evaluation.chap12_eval --split tune --systems multi,loop --limit-per-type 5 --trace --output "$Out/smoke" @more
+  if ($LASTEXITCODE -ne 0) { $Failed += "smoke" }
 }
 if ($Steps -contains "loop") {
   Write-Host "== multi and loop on the tune split ($(Get-Date -Format HH:mm)) =="

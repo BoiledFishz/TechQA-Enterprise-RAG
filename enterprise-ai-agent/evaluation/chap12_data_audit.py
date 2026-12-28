@@ -18,6 +18,7 @@ import json
 import re
 import sqlite3
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +48,7 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 def audit_index(path: Path, gold: set[str]) -> dict[str, Any]:
     found: dict[str, list[str]] = defaultdict(list)
     bodies: dict[str, list[str]] = defaultdict(list)
-    with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         ids = set()
         for doc, title, text in db.execute("SELECT doc_id, title, text FROM docs"):
             ids.add(doc)

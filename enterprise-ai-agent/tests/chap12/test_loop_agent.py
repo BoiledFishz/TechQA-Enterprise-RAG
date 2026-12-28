@@ -69,10 +69,14 @@ def test_a_later_refusal_does_not_replace_a_verified_answer() -> None:
     assert response.status == "completed" and response.citations
 
 
-def test_question_to_the_user() -> None:
-    response = go(loop([call("ask_user", question="Which product?")]))
+def test_question_to_the_user_comes_after_a_search_or_one_reminder() -> None:
+    ask = call("ask_user", question="Which product?")
+    rag = FakeWorker("rag", status="no_data")
+    response = go(loop([ask, call("rag_answer", query="x"), ask], rag=rag))
+    assert len(rag.inputs) == 1
     assert response.clarification == "Which product?" and response.status == "no_data"
-    assert response.usage.tool_calls == 0
+    insisted = go(loop([ask, ask]))
+    assert insisted.clarification == "Which product?" and insisted.usage.tool_calls == 0
 
 
 @pytest.mark.parametrize(("turns", "kw", "reason", "status"), [
