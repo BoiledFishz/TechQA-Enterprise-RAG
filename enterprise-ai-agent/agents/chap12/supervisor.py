@@ -318,7 +318,8 @@ class Supervisor:
         if status == "partial":
             limitations.insert(0, "部分完成：仅包含已完成部分，不能视为完整回答。")
         usage = Usage(
-            llm_calls=budget.used["llm"], embedding_calls=budget.used["embedding"],
+            llm_calls=budget.used["llm"], controller_calls=budget.used["controller"],
+            embedding_calls=budget.used["embedding"],
             db_queries=budget.used["db"], tool_calls=budget.used["tool"],
             sql_statements=budget.used["sql"], local_compute=budget.used["local"],
             embedding_cache_hits=budget.embedding_cache_hits,

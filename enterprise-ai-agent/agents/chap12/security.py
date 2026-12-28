@@ -69,6 +69,7 @@ class SecurityMonitor:
         self._spent: dict[Subject, deque[tuple[float, int]]] = defaultdict(deque)
         self._strikes: dict[Subject, deque[float]] = defaultdict(deque)
         self._cooling: dict[Subject, float] = {}
+        self._held: Counter[Subject] = Counter()
         self._auth: deque[float] = deque(maxlen=1000)
         self._auth_alerted = -math.inf
 
@@ -89,7 +90,21 @@ class SecurityMonitor:
         self._prune(used, self.limits.quota_window, lambda x: float(x[0]))
         return sum(n for _, n in used)
 
-    def admit(self, subject: Subject) -> None:
+    def start(self, subject: Subject, expected: int) -> None:
+        """A request got its place: check again and hold `expected` tokens until `finish`.
+
+        Requests admitted together before any of them was charged stop here, so a subject can
+        exceed its quota by one request at most, not by one per place."""
+        self.admit(subject, running=self._held[subject])
+        self._held[subject] += expected
+
+    def finish(self, subject: Subject, expected: int, tokens: int) -> None:
+        self._held[subject] -= expected
+        if self._held[subject] <= 0:
+            del self._held[subject]
+        self.charge(subject, tokens)
+
+    def admit(self, subject: Subject, running: int = 0) -> None:
         """Before queueing. Raises Refused; the check costs nothing and takes no slot."""
         now = self.clock()
         until = self._cooling.get(subject, -math.inf)
@@ -98,14 +113,15 @@ class SecurityMonitor:
             raise Refused("security_cooldown", until - now)
         self._cooling.pop(subject, None)
         quota = self.limits.tokens_per_window
-        if quota and self.spent(subject) >= quota:
-            if not self.counts[f"over:{subject}"]:
+        if quota and self.spent(subject) + running >= quota:
+            if self.spent(subject) >= quota and not self.counts[f"over:{subject}"]:
                 self._alert("token_quota", subject, f"{self.spent(subject)} tokens in window")
             self.counts[f"over:{subject}"] += 1
             self.counts["refused:token_quota"] += 1
             # Enough of the oldest spending must leave the window.
-            excess, wait = self.spent(subject) - quota, 0.0
-            for at, n in self._spent[subject]:
+            # With only running requests in the way, their end is what matters.
+            excess, wait = self.spent(subject) - quota, 30.0
+            for at, n in self._spent[subject] if excess >= 0 else ():
                 wait = at + self.limits.quota_window - now
                 excess -= n
                 if excess < 0:

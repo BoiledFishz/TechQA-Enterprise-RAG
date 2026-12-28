@@ -276,11 +276,8 @@ def build_loop_agent(supervisor: Supervisor, settings: Settings,
         if is_openrouter(name):
             raise ValueError("the loop controller runs on local Ollama only")
         controller = OllamaToolChat(settings.ollama_url, name)
-    # The controller's own calls count too: one per turn on top of the Workers' limit.
-    turns = int(os.getenv("CHAP12_LOOP_MAX_TURNS", "6"))
-    limits = supervisor.limits.model_copy(update={
-        "max_llm_calls": min(64, supervisor.limits.max_llm_calls * 2 + turns)})
-    agent = LoopAgent(supervisor.workers, controller, limits, max_turns=turns)
+    agent = LoopAgent(supervisor.workers, controller, supervisor.limits,
+                      max_turns=int(os.getenv("CHAP12_LOOP_MAX_TURNS", "6")))
     agent.config = describe_loop(supervisor.config, agent)
     return agent
 

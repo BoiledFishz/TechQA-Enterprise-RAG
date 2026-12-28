@@ -6,7 +6,9 @@ text, never fills permission fields and cannot discard a result: the program pub
 Workers verified. Text that reaches the controller can therefore waste calls or pick a wrong
 query, but cannot put words into the answer or widen access.
 
-Stops, besides `finish`: a repeated identical call, too many turns or tool calls, a conversation
+The program ends the run as soon as every requested part has a verified result: with real models
+(2026-12-28) the controller spent most of the time deciding that it was done. Other stops,
+besides `finish`: a second repeated identical call, too many turns or tool calls, a conversation
 that no longer fits, the request deadline, or a failed controller. In each case results already
 verified are still published, and the status is at most "partial" (the Supervisor treats an
 unfinished Worker the same way).
@@ -14,7 +16,7 @@ unfinished Worker the same way).
 Not the default (CHAP12_ORCHESTRATOR=loop): in experiment A program routing answered 46 of 90
 and a tool-calling controller 39. The program Critic belongs to the Supervisor and is not run.
 Not controlled here: the controller may reword the question it passes to a tool, and the judge
-then checks evidence against that wording. The wording is kept in the trace.
+then checks evidence against that wording. The wording is in evaluation traces only.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from agents.chap12 import tracing
 from agents.chap12.budget import Budget, BudgetExhausted, BudgetLimits, metered, timed
 from agents.chap12.contracts import (
     USEFUL,
@@ -90,7 +93,7 @@ def estimate_tokens(value: Any) -> int:
 
 def call_key(worker: str, payload: Any) -> str:
     """Two calls are the same when the validated input is, ignoring case and spacing."""
-    fields = {k: normalize(v) if isinstance(v, str) else v
+    fields = {k: normalize(v).strip() if isinstance(v, str) else v
               for k, v in payload.model_dump(mode="json").items()}
     return worker + json.dumps(fields, sort_keys=True, ensure_ascii=False)
 
@@ -100,8 +103,12 @@ class LoopAgent:
                  limits: BudgetLimits | None = None, *, max_turns: int = 6,
                  context_tokens: int = 7000) -> None:
         self.workers, self.controller = workers, controller
-        self.limits = limits or BudgetLimits()
+        # The Workers keep their configured limit; routing calls have a separate one.
+        limits = limits or BudgetLimits()
+        self.limits = limits.model_copy(update={
+            "max_controller_calls": min(max_turns, 64) if limits.max_llm_calls else 0})
         # context_tokens: the model's 8192-token window minus the 700 it may generate, with slack.
+        # Compared with an estimate from byte length, so it is no guarantee about real tokens.
         self.max_turns, self.context_tokens = max_turns, context_tokens
         self.config: dict[str, Any] = {}
 
@@ -182,7 +189,7 @@ class LoopAgent:
             if left <= 0:
                 return None, "timeout"
             with metered(budget, "controller"), timed("controller"):
-                budget.reserve("llm", "controller")
+                budget.reserve("controller", "controller")
                 turn = await asyncio.wait_for(self.controller.chat(
                     [self._wire(m) for m in messages], tools, timeout=left), timeout=left)
             budget.record_tokens(turn.prompt_tokens, turn.completion_tokens)
@@ -217,8 +224,12 @@ class LoopAgent:
                 messages.append({"role": "tool", "tool_name": call.name, "content": reply})
                 if outcome == "ran":
                     calls += 1
+                    if all(w in best and best[w].status in USEFUL
+                           for w in GOAL_TASKS[request.goal]):
+                        event("controller", "goal_met")
+                        return None, None
                 elif outcome == "duplicate":
-                    repeats += 1
+                    repeats += 1  # over the whole run: any two repeats mean it is stuck
                     if repeats > 1:
                         return None, "loop_detected"
                 elif outcome == "tool_cap":
@@ -248,7 +259,12 @@ class LoopAgent:
             return json.dumps({"status": "failed", "error": "tool limit reached"}), "tool_cap"
         seen.add(key)
         spec = TaskSpec(task_id=f"L{number}-{worker}", worker=worker)
-        event(worker, "dispatched", f"{spec.task_id} {payload.query or ''}")
+        # The wording comes from the model: it goes to the evaluation recorder, not to the client.
+        event(worker, "dispatched", spec.task_id)
+        recorder = tracing.active()
+        if recorder is not None:
+            recorder.setdefault("controller_calls", []).append(
+                {"task_id": spec.task_id} | payload.model_dump(mode="json"))
         handle = asyncio.create_task(self.workers[worker].run(run_id, spec.task_id, payload, ctx,
                                                               budget))
         try:
@@ -268,8 +284,9 @@ class LoopAgent:
         else:
             result = handle.result()
         event(worker, "result", result.status)
-        # A later refusal must not replace an answer that was already verified.
-        if worker not in best or result.status in USEFUL or best[worker].status not in USEFUL:
+        # The first verified result stays: its question is closest to the user's, and neither a
+        # later refusal nor an answer to another wording may replace it.
+        if worker not in best or best[worker].status not in USEFUL:
             best[worker] = result
         report = tool_report(result)
         if guard_on() and check_document(report):

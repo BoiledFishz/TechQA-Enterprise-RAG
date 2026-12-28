@@ -156,6 +156,7 @@ class WorkerError(Strict):
 
 class Usage(Strict):
     llm_calls: int = 0
+    controller_calls: int = 0  # v6: routing calls of the loop orchestrator, not in llm_calls
     embedding_calls: int = 0
     db_queries: int = 0
     tool_calls: int = 0

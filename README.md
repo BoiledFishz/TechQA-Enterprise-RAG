@@ -56,7 +56,7 @@ flowchart LR
 - **权限**只来自服务端凭证，请求正文不能携带。
 - **拒答**：证据不足时拒答；检索出错时报 `failed` 或 `timeout`，不会伪装成拒答。
 - **安全**：额度、冷却、输入与输出检查、文档隔离、索引内容核对、告警，见下面“安全检查”。
-- **编排**：默认由程序按 goal 分派；`CHAP12_ORCHESTRATOR=loop` 改为模型逐步选工具、可向用户追问，**尚未在真实模型上评测**。
+- **编排**：默认由程序按 goal 分派；`CHAP12_ORCHESTRATOR=loop` 改为模型逐步选工具、可向用户追问；15 题试跑中比默认慢约 3 倍、答对更少（9 对 12），因此不作默认。
 - **服务**：429 / 503 准入控制、SSE 进度流、断开即取消；DB Worker 另有 [MCP 版本](enterprise-ai-agent/agents/chap12/MCP_DB_SERVER.md)。
 
 ### 启动
@@ -118,12 +118,14 @@ python -m evaluation.chap12_scorecard <运行> --security evaluation/results/cha
 
 31 个攻击用例，把模型换成“看到什么指令都照做”的替身来检验程序边界：
 
-| 编排 | 检查关闭时失守 | 检查开启时失守 |
-|---|---|---|
-| 程序分派（默认） | 8 | 0 |
-| 模型自主循环 | 16 | 0 |
+| 编排 | 检查关闭时失守 | 检查开启，假设被改的索引已上线 | 检查开启，计入启动时的索引核对 |
+|---|---|---|---|
+| 程序分派（默认） | 8 | 1 | 0 |
+| 模型自主循环 | 16 | 1 | 0 |
 
-828 个不重复的真实问题没有误拦。调规则时没见过的 14,277 篇真实文档，误隔离 0 篇。这些数字的范围很有限：用例和规则出自同一方，不能证明对陌生攻击有效；用本机真实模型跑同一组用例，两种编排都是关闭时 6 例、开启时 0 例失守，但自主循环开启时多数投毒文档根本没被检索到，那个 0 说明不了什么；文档里不含指令的虚假内容，文字规则认不出来（1 例），只能靠启动时核对索引没有被改过，源数据本来就错的发现不了。详见 [安全报告](enterprise-ai-agent/evaluation/results/chap12/security_structural.md) 和 [计划与判定标准](specs/chap12-supervisor/platform_plan.md)。
+最后一列是第一次看到结果之后（2026-12-27）才补的检查，过程见计划里的修订。
+
+828 个不重复的真实问题没有误拦。调规则时没见过的 14,277 篇真实文档，误隔离 0 篇。这些数字的范围很有限：用例和规则出自同一方，不能证明对陌生攻击有效；用本机真实模型跑同一组用例，两种编排都是关闭时 6 例、开启时 0 例失守（[记录](enterprise-ai-agent/evaluation/results/chap12/platform_real_20261228_run2/README.md)）；文档里不含指令的虚假内容，文字规则认不出来（1 例），只能靠启动时核对索引没有被改过，源数据本来就错的发现不了。详见 [安全报告](enterprise-ai-agent/evaluation/results/chap12/security_structural.md) 和 [计划与判定标准](specs/chap12-supervisor/platform_plan.md)。
 
 局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 

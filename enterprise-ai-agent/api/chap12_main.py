@@ -201,6 +201,9 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
                     request, ctx,
                     on_event=lambda ev: outbox.put_nowait(("trace", ev.model_dump(mode="json"))))
                 outbox.put_nowait(("result", result.model_dump(mode="json")))
+            except Refused as exc:  # over quota or cooling down since it was queued
+                outbox.put_nowait(("error", {"status": 429, "reason": exc.reason,
+                                             "retry_after": exc.retry_after}))
             except Exception as exc:  # noqa: BLE001 - reported in the stream
                 LOGGER.exception("Streamed request failed")
                 outbox.put_nowait(("error", {"status": 500, "reason": "internal",

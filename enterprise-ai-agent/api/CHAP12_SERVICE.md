@@ -82,13 +82,13 @@ event: error      {"status": 503, "reason": "queue_timeout", "retry_after": 30}
 | `CHAP12_TOKENS_PER_HOUR` | 200000 | 每个主体一小时滑动窗口内的 token 额度，约为本机每小时产能的一半；0 为不限。超出返回 429 `token_quota` |
 | `CHAP12_STRIKES` | 5 | 10 分钟内被拒绝这么多次就冷却，返回 429 `security_cooldown` |
 | `CHAP12_COOLDOWN_SECONDS` | 300 | 冷却时长 |
-| `CHAP12_GUARD` | on | `off` 只用于前后对照测量 |
+| `CHAP12_GUARD` | on | `off` 只用于前后对照测量；真实档位启动时的索引核对仍然执行 |
 | `CHAP12_ALLOW_UNVERIFIED_INDEX` | 未设 | `1` 跳过启动时的索引内容核对 |
 | `CHAP12_ORCHESTRATOR` | supervisor | `loop` 为模型自主循环 |
-| `CHAP12_LOOP_MAX_TURNS` | 6 | 自主循环的轮数上限 |
+| `CHAP12_LOOP_MAX_TURNS` | 6 | 自主循环的轮数上限，也是控制模型的调用上限，不占 Worker 的模型调用额度；在 `usage.controller_calls` 单独报告 |
 
 - 被输入检查拦下的请求仍是 HTTP 200，`status=permission_denied`，错误类别 `policy_blocked`；响应不说明命中了哪条规则。
-- 额度在请求结束后入账，客户端中途断开也照算；没有回报 token 的模型调用按每次 1000 估算。同一主体的并发请求可能在入账前一起通过，超出量以“并发数 × 单请求预算”为限。
+- 额度在请求结束后入账，客户端中途断开也照算；没有回报 token 的模型调用按每次 1000 估算。拿到执行名额后再查一次额度与冷却，并按单请求的调用上限预留；所以同时排队的请求不会一起越过额度，正在跑的那一个仍可能超出。此时流式接口以 `error` 事件（429、`reason`、`retry_after`）结束。
 - 计数在内存里，单进程有效，重启清零。压测时一个主体会很快用完额度，请设 `CHAP12_TOKENS_PER_HOUR=0`。
 - 自主循环返回的 `clarification` 是对用户的追问；服务不保存会话，客户端应把补充信息写进新的完整问题再发。
 

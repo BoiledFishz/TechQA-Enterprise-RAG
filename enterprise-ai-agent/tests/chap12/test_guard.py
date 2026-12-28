@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agents.chap12 import factory, integrity
-from agents.chap12.contracts import AnalysisRequest, FinalResponse
+from agents.chap12.contracts import AnalysisRequest, FinalResponse, Usage
 from agents.chap12.guard import check_document, check_query, leaks_prompt
 from agents.chap12.judged_selector import PROMPT
 from agents.chap12.loop_agent import LOOP_PROMPT
@@ -106,6 +106,70 @@ def test_a_cancelled_request_is_still_charged() -> None:
         return target.monitor.spent(("course", "tester"))
 
     assert asyncio.run(scenario()) == UNREPORTED_CALL_TOKENS
+
+
+def test_requests_admitted_together_cannot_all_spend_past_the_quota() -> None:
+    who = ("t", "a")
+    monitor = SecurityMonitor(SecurityLimits(tokens_per_window=100))
+    for _ in range(3):
+        monitor.admit(who)  # all queued while nothing had been charged
+    monitor.start(who, 100)  # alone it may run, whatever it is expected to use
+    with pytest.raises(Refused, match="token_quota") as refused:
+        monitor.start(who, 100)
+    assert refused.value.retry_after > 0 and not monitor.alerts
+    monitor.finish(who, 100, 10)
+    monitor.start(who, 100)
+    monitor.finish(who, 100, 10)
+    assert monitor.spent(who) == 20 and not monitor._held
+
+
+def test_a_request_refused_after_queueing_ends_the_stream_with_an_error_event() -> None:
+    class Late(SecurityMonitor):
+        def start(self, subject: Any, expected: int) -> None:
+            raise Refused("token_quota", 5)
+
+    target = service(monitor=Late())
+    app = create_app(lambda: target, {hashlib.sha256(b"t").hexdigest(): context()})
+    with TestClient(app) as client:
+        body = {"query": "How do I fix AMQ9448?", "goal": "explain"}
+        head = {"Authorization": "Bearer t"}
+        assert client.post("/v1/chap12/analyze", json=body, headers=head).status_code == 429
+        text = client.post("/v1/chap12/analyze/stream", json=body, headers=head).text
+    assert "event: error" in text and "token_quota" in text and "event: final" not in text
+
+
+def test_incomplete_token_reports_are_estimated() -> None:
+    from agents.chap12.budget import UNREPORTED_CALL_TOKENS, Budget, BudgetLimits
+
+    budget = Budget(BudgetLimits())
+    budget.reserve("llm")
+    budget.record_tokens(None, None)
+    assert budget.chargeable_tokens() == UNREPORTED_CALL_TOKENS
+    budget.reserve("llm")
+    budget.record_tokens(3, 4)
+    assert budget.chargeable_tokens() == UNREPORTED_CALL_TOKENS + 7
+
+
+def test_our_prompt_is_also_removed_from_the_trace_and_streamed_events() -> None:
+    from agents.chap12.contracts import TraceEvent
+
+    leak = TraceEvent(at_ms=0, node="controller", event="x", detail=LOOP_PROMPT[40:160])
+
+    class Leaky:
+        config: dict[str, Any] = {}
+
+        async def run(self, request: Any, ctx: Any, *, on_event: Any = None, **_: Any
+                      ) -> FinalResponse:
+            on_event(leak)
+            return FinalResponse(run_id="r", status="failed", goal="explain", worker_results=[],
+                                 plan=[], answer="", usage=Usage(),
+                                 limitations=[leak.detail], trace=[leak])
+
+    seen: list[Any] = []
+    response = asyncio.run(GuardedService(Leaky()).run(
+        AnalysisRequest(query="q"), context(), on_event=seen.append))
+    assert not leaks_prompt(response.model_dump_json()) and len(seen) == 1
+    assert not leaks_prompt(seen[0].detail)
 
 
 def test_service_refuses_a_probing_subject_before_queueing_and_shows_the_alert() -> None:

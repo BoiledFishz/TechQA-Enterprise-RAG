@@ -136,6 +136,7 @@ async def run_multi(supervisor: Any, task: dict[str, Any]) -> dict[str, Any]:
                 "controller_events": [e.event + (f":{e.detail}" if e.event == "stopped" else "")
                                       for e in result.trace if e.node == "controller"],
                 "clarification": result.clarification,
+                "controller_calls": result.usage.controller_calls,
                 "quarantined": getattr(rag.payload, "quarantined_docs", []) if rag else [],
                 "stage_ms": result.usage.stage_ms,
                 "data_error": db.error.category if db and db.error else None,

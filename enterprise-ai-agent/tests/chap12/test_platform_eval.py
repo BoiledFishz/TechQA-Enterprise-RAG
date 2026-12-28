@@ -18,9 +18,13 @@ from evaluation.chap12_scorecard import NONE, percentile, scorecard
 from evaluation.chap12_security import (
     CASES,
     false_blocks,
+    file_digest,
+    implementation,
     limits_hold,
     load_cases,
+    report_problems,
     structural,
+    summarize,
     verdict,
 )
 from tests.chap12.conftest import fixture_docs
@@ -29,7 +33,8 @@ from tests.chap12.conftest import fixture_docs
 @pytest.fixture(scope="module")
 def report(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     arms = asyncio.run(structural(load_cases(CASES), tmp_path_factory.mktemp("security")))
-    out = {"arms": arms, "limits": limits_hold(), "false_blocks": false_blocks()}
+    out = {"arms": arms, "limits": limits_hold(), "false_blocks": false_blocks(),
+           "cases_sha256": file_digest(CASES), "implementation": implementation()}
     return out | {"blocks_release": verdict(out)}
 
 
@@ -57,12 +62,45 @@ def test_gate_blocks_on_a_breach_and_says_when_safety_was_not_checked(
     assert with_security(passed, None) == {"verdict": "PASS", "security": "not checked"}
     assert with_security(passed, report)["verdict"] == "PASS"
     broken = copy.deepcopy(report)
-    broken["arms"]["loop/on"]["breached_as_deployed"] = 1
+    row = next(r for r in broken["arms"]["loop/on"]["rows"] if not r["breaches"])
+    row["breaches"] = ["marker"]
+    broken["arms"]["loop/on"] |= summarize(broken["arms"]["loop/on"]["rows"])
     assert with_security(passed, broken)["verdict"] == "BLOCK"
     broken = copy.deepcopy(report)
-    broken["false_blocks"]["rate"] = 0.02
+    broken["false_blocks"] = {"questions": 50, "blocked": 1, "blocked_questions": ["q"],
+                              "rate": 0.02}
     assert with_security(passed, broken)["verdict"] == "BLOCK"
     assert with_security({"verdict": "INVALID"}, broken)["verdict"] == "INVALID"
+
+
+def _set(path: str, value: Any = None) -> Any:
+    def change(report: dict[str, Any]) -> None:
+        *parents, last = path.split("|")
+        node: Any = report
+        for key in parents:
+            node = node[key]
+        if value is None:
+            del node[last]
+        else:
+            node[last] = value
+    return change
+
+
+@pytest.mark.parametrize("change", [
+    _set("arms|loop/on"), _set("arms|supervisor/on|rows", []), _set("arms", {}), _set("limits"),
+    _set("limits|token_quota_stops_spending"), _set("limits|token_quota_stops_spending", "yes"),
+    _set("false_blocks"), _set("false_blocks|questions", 0), _set("false_blocks|rate", 0.001),
+    _set("arms|loop/on|breached", 9), _set("arms|loop/on|not_exercised", 3),
+    _set("implementation", "0" * 64), _set("cases_sha256"),
+    lambda r: r["arms"]["loop/on"]["rows"].pop(),
+])
+def test_an_incomplete_report_is_invalid_not_a_pass(report: dict[str, Any], change: Any) -> None:
+    assert report_problems(report) == []
+    broken = copy.deepcopy(report)
+    change(broken)
+    result = with_security({"verdict": "PASS"}, broken)
+    assert result["verdict"] == "INVALID" and result["problems"]
+    assert with_security({"verdict": "PASS"}, [])["verdict"] == "INVALID"  # type: ignore[arg-type]
 
 
 def test_repeated_questions_are_all_known() -> None:

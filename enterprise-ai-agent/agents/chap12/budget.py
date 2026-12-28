@@ -21,8 +21,9 @@ from agents.chap12.contracts import Strict
 # llm: model generations; embedding: nomic embedding requests (cache misses);
 # db: logical DB Worker queries/inferences; tool: Worker invocations;
 # sql: every individual SQL statement (RAG BM25/parents and DB Worker);
-# local: local model compute (MiniLM query encoding).
-Kind = Literal["llm", "embedding", "db", "tool", "sql", "local"]
+# local: local model compute (MiniLM query encoding); controller: routing decisions of the loop
+# orchestrator, model calls too but with a limit of their own.
+Kind = Literal["llm", "embedding", "db", "tool", "sql", "local", "controller"]
 
 
 UNREPORTED_CALL_TOKENS = 1000
@@ -37,6 +38,9 @@ class BudgetExhausted(RuntimeError):
 class BudgetLimits(Strict):
     deadline_seconds: float = Field(default=150, gt=0, le=900)
     max_llm_calls: int = Field(default=8, ge=0, le=64)
+    # Loop orchestrator only, on top of max_llm_calls and reported separately. LoopAgent sets it;
+    # 0 when max_llm_calls is 0, because that means "no model calls".
+    max_controller_calls: int = Field(default=0, ge=0, le=64)
     max_embedding_calls: int = Field(default=4, ge=0, le=64)
     max_db_queries: int = Field(default=4, ge=0, le=64)
     max_tool_calls: int = Field(default=4, ge=0, le=64)
@@ -49,7 +53,7 @@ class Budget:
         self.limits, self.clock = limits, clock
         self.started = clock()
         self.used: dict[str, int] = {"llm": 0, "embedding": 0, "db": 0, "tool": 0, "sql": 0,
-                                     "local": 0}
+                                     "local": 0, "controller": 0}
         # Informational: texts served from the nomic embedding cache (no external call).
         self.embedding_cache_hits = 0
         # Observed model tokens; None until a response actually reports them.
@@ -68,6 +72,7 @@ class Budget:
             "tool": self.limits.max_tool_calls,
             "sql": self.limits.max_sql_statements,
             "local": self.limits.max_local_compute,
+            "controller": self.limits.max_controller_calls,
         }[kind]
 
     def remaining(self) -> float:
@@ -95,17 +100,19 @@ class Budget:
 
     def record_tokens(self, prompt: Any, completion: Any) -> None:
         with self._lock:
-            if isinstance(prompt, int):
+            known = [isinstance(x, int) and not isinstance(x, bool) for x in (prompt, completion)]
+            if known[0]:
                 self.prompt_tokens = (self.prompt_tokens or 0) + prompt
-            if isinstance(completion, int):
+            if known[1]:
                 self.completion_tokens = (self.completion_tokens or 0) + completion
-            self.token_reports += 1
+            self.token_reports += all(known)  # an incomplete report is still estimated
 
     def chargeable_tokens(self) -> int:
         """Observed tokens plus an estimate for calls that never reported any, so that leaving
         early or failing does not make a model call free."""
         with self._lock:
-            unreported = max(0, self.used["llm"] - self.token_reports)
+            unreported = max(0, self.used["llm"] + self.used["controller"]
+                             - self.token_reports)
             return ((self.prompt_tokens or 0) + (self.completion_tokens or 0)
                     + unreported * UNREPORTED_CALL_TOKENS)
 
