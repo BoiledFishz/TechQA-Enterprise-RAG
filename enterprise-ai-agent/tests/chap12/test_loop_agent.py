@@ -56,8 +56,9 @@ def test_the_wording_chosen_by_the_model_is_not_shown_to_the_client() -> None:
 
 def test_the_configured_model_call_limit_is_not_raised(sample_index: Path) -> None:
     offline = Settings(profile="offline")
-    assert (factory.build_loop_agent(offline, sample_index, Scripted([])).limits.max_llm_calls
-            == factory.build_supervisor(offline, sample_index).limits.max_llm_calls)
+    supervisor = factory.build_supervisor(offline, sample_index)
+    agent = factory.build_loop_agent(supervisor, offline, Scripted([]))
+    assert agent.limits.max_llm_calls == supervisor.limits.max_llm_calls
     response = go(loop([call("rag_answer", query="x")], limits=BudgetLimits(max_llm_calls=0)))
     assert response.usage.controller_calls == 0 and response.status == "failed"
     assert loop([], limits=BudgetLimits(max_llm_calls=8)).limits.max_llm_calls == 8
