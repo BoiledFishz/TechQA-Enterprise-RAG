@@ -836,6 +836,12 @@
 - 局限：该检查比较的是两次运行，不解决调参集被反复使用的问题；接口、并发和权限由测试负责，不在这里。
 - 测试：新增 19 项；Linux 本地全套 433 passed。
 
+### 2026-12-28 按 Codex 对 9deff2f 的复核修改（两项阻塞均属实）
+- 题集文件指纹不同原先仍可 PASS：现在读 `summary.json`，题集、划分、金标、评分代码任一不同即 INVALID；题集指纹缺失也是 INVALID，须显式 `--allow-unverified`。新运行起记录金标与评分代码指纹；旧运行没有，报告里列为未记录。
+- 坏记录原先会被当成“对”（字符串 "False"）或以退出码 1 崩溃：现在统计前逐条校验结构、类型、状态和数值，统一 INVALID / 2。只保留 `published` 的旧文本格式。仓库内全部历史运行都通过这项校验。
+- F1 与延迟按未舍入的值比较；没有可比的作答时显示未测。
+- 门槛未改；历史回放重新生成后与提交版本逐字节一致。推算只含净胜与丢失两条，是该假设下完整规则通过率的上界。
+
 ## 安全、七维评测、数据检查、自主循环（分支 agent-platform，叠在 release-gate 之上）
 ### 2026-12-27 实现与离线结果（登记见 `platform_plan.md`，提交 fd04361 早于实现）
 - 新增：`guard.py`、`security.py`、`service.py`、`integrity.py`、`loop_agent.py`；`evaluation/chap12_{security,data_audit,scorecard}.py`；准出检查的 `--security`、`--candidate-system`。契约 v6。
