@@ -107,18 +107,20 @@ def test_percentile() -> None:
 
 
 def test_model_time_is_split_by_stage() -> None:
+    now = [0.0]  # hand-driven: the Windows clock ticks in steps of about 16 ms
+
     class Model:
         async def generate(self, prompt: str, schema: dict[str, Any]) -> str:
-            await asyncio.sleep(0.01)
+            now[0] += 2 if "JUDGE" in prompt else 0.5
             return "{}"
 
-    budget = Budget(BudgetLimits())
+    budget = Budget(BudgetLimits(), clock=lambda: now[0])
 
     async def scenario() -> None:
         with metered(budget, "rag"):
             await BudgetedModel(Model()).generate("KIND: ANSWER_JUDGE\nx", {})
+            await BudgetedModel(Model()).generate("KIND: ANSWER_JUDGE\nx", {})
             await BudgetedModel(Model()).generate("Rewrite a user question for", {})
 
     asyncio.run(scenario())
-    assert set(budget.stage_ms()) == {"judge", "rewrite"}
-    assert all(ms >= 5 for ms in budget.stage_ms().values())
+    assert budget.stage_ms() == {"judge": 4000.0, "rewrite": 500.0}
