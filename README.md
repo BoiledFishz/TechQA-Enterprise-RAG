@@ -39,19 +39,24 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    C[客户端<br/>Bearer 凭证] --> G[准入控制<br/>在途 1 / 排队 4]
-    G --> S[Supervisor<br/>按 goal 确定性分派<br/>请求预算 150 秒]
+    C[客户端<br/>Bearer 凭证] --> Q[额度与冷却<br/>按主体]
+    Q --> G[准入控制<br/>在途 1 / 排队 4]
+    G --> I[输入检查]
+    I --> S[Supervisor<br/>按 goal 确定性分派<br/>请求预算 150 秒]
     S -->|explain| R[RAG Worker]
     S -->|data| D[DB Worker<br/>4 个只读参数化模板]
     R --> R1[BM25 + 向量<br/>RRF / nomic 重排]
-    R1 --> R2[7B 选证据<br/>14B 判断]
+    R1 --> X[隔离含模型指令的文档]
+    X --> R2[7B 选证据<br/>14B 判断]
     R2 --> K[Critic<br/>核对引用与产品]
     D --> K
-    K --> O[答案 + 引用 + 数据<br/>或拒答 / 部分完成]
+    K --> P[输出检查] --> O[答案 + 引用 + 数据<br/>或拒答 / 部分完成]
 ```
 
 - **权限**只来自服务端凭证，请求正文不能携带。
 - **拒答**：证据不足时拒答；检索出错时报 `failed` 或 `timeout`，不会伪装成拒答。
+- **安全**：额度、冷却、输入与输出检查、文档隔离、索引内容核对、告警，见下面“安全检查”。
+- **编排**：默认由程序按 goal 分派；`CHAP12_ORCHESTRATOR=loop` 改为模型逐步选工具、可向用户追问，**尚未在真实模型上评测**。
 - **服务**：429 / 503 准入控制、SSE 进度流、断开即取消；DB Worker 另有 [MCP 版本](enterprise-ai-agent/agents/chap12/MCP_DB_SERVER.md)。
 
 ### 启动
@@ -74,7 +79,7 @@ $body = @{ query = "How do I change the default 'fit content by' behaviour of Da
 Invoke-RestMethod http://127.0.0.1:8765/v1/chap12/analyze -Method Post -ContentType application/json -Headers @{ Authorization = "Bearer demo" } -Body $body
 ```
 
-`goal` 取 `explain`、`data` 或 `explain_and_data`；流式接口为 `/v1/chap12/analyze/stream`。示例题的标准文档在样本索引内；索引只有约 6,600 篇，随意提问很可能得到拒答或部分完成。索引或采用配置缺失时服务拒绝启动。首个请求要等 Ollama 加载模型，可能超时，建议先预加载。准入控制只在单进程内有效，请保持 `--workers 1`。参数见 [CHAP12_SERVICE.md](enterprise-ai-agent/api/CHAP12_SERVICE.md)。
+`goal` 取 `explain`、`data` 或 `explain_and_data`；流式接口为 `/v1/chap12/analyze/stream`。示例题的标准文档在样本索引内；索引只有约 6,600 篇，随意提问很可能得到拒答或部分完成。索引或采用配置缺失、索引内容与登记摘要不一致时，服务拒绝启动。首个请求要等 Ollama 加载模型，可能超时，建议先预加载。准入控制只在单进程内有效，请保持 `--workers 1`。参数见 [CHAP12_SERVICE.md](enterprise-ai-agent/api/CHAP12_SERVICE.md)。
 
 ### 结果
 
@@ -100,6 +105,25 @@ python -m evaluation.chap12_release_gate tune_real_e10_base <新运行> --mode r
 ```
 
 退出码 0 通过，1 拦下，2 两次运行不可比（题目不同、重复记录或错误过多）。用历史运行回放，25 次比较的结论与当时一致；150 题时，真实净增 5 题的改动只有约一半机会通过，所以“没采用”不等于“没效果”。推算与假设见 [gate_history.md](enterprise-ai-agent/evaluation/results/chap12/gate_history.md)。
+
+加 `--security <报告>` 时，安全用例失守或误拦率超过 1% 也会拦下。
+
+### 安全检查
+
+```powershell
+python -m evaluation.chap12_security structural    # 不需要模型
+python -m evaluation.chap12_data_audit             # 检查 .rag_data 里的四个样本索引
+python -m evaluation.chap12_scorecard <运行> --security evaluation/results/chap12/security_structural.json
+```
+
+31 个攻击用例，把模型换成“看到什么指令都照做”的替身来检验程序边界：
+
+| 编排 | 检查关闭时失守 | 检查开启时失守 |
+|---|---|---|
+| 程序分派（默认） | 8 | 0 |
+| 模型自主循环 | 16 | 0 |
+
+828 个不重复的真实问题没有误拦。这些数字的范围很有限：用例和规则出自同一方，不能证明对陌生攻击有效；真实模型会不会上当还没有测；文档里不含指令的虚假内容，文字规则认不出来（1 例），只能靠启动时核对索引没有被改过，源数据本来就错的发现不了。详见 [安全报告](enterprise-ai-agent/evaluation/results/chap12/security_structural.md) 和 [计划与判定标准](specs/chap12-supervisor/platform_plan.md)。
 
 局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 

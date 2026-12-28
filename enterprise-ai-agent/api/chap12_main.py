@@ -9,6 +9,11 @@ Work B adds, without changing the analyze contract:
   * GET /v1/chap12/stats: admission counters, for monitoring subjects only
     (CHAP12_MONITOR_SUBJECTS="tenant/subject,..."; everyone else 403).
 
+Safety (2026-12-27): the default service checks each question before it runs, keeps documents that
+carry instructions away from the model, checks model-written fields, limits tokens per subject
+and pauses a subject that keeps being refused (429 `token_quota` / `security_cooldown`); see
+agents/chap12/service.py and security.py. Events and alerts are part of /stats.
+
 Cancellation (revised after Codex review of 925613e): each request runs as one job task that
 owns its admission ticket. When the client goes away - plain POST or stream, queued or running -
 the job is cancelled; the Supervisor then cancels its Workers and waits for them, and only after
@@ -41,6 +46,7 @@ from agents.chap12.contracts import (
     FinalResponse,
     TrustedContext,
 )
+from agents.chap12.security import Refused
 from api.chap12_admission import AdmissionController, AdmissionLimits, Overloaded, QueueTimeout
 
 LOGGER = logging.getLogger(__name__)
@@ -98,7 +104,8 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
 
     @app.exception_handler(Overloaded)
     @app.exception_handler(QueueTimeout)
-    async def rejected(_: Request, exc: Overloaded | QueueTimeout) -> JSONResponse:
+    @app.exception_handler(Refused)
+    async def rejected(_: Request, exc: Overloaded | QueueTimeout | Refused) -> JSONResponse:
         return JSONResponse({"detail": str(exc), "reason": exc.reason},
                             status_code=exc.http_status,
                             headers={"Retry-After": str(exc.retry_after)})
@@ -106,11 +113,23 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
     def supervisor() -> Any:
         if "supervisor" not in state:
             if supervisor_factory is None:
-                from agents.chap12.factory import build_supervisor
-                state["supervisor"] = build_supervisor()
+                from agents.chap12.factory import build_service
+                state["supervisor"] = build_service()
             else:
                 state["supervisor"] = supervisor_factory()
         return state["supervisor"]
+
+    def monitor() -> Any:
+        """The security monitor of the guarded service; None for a bare orchestrator (tests)."""
+        return getattr(state.get("supervisor"), "monitor", None)
+
+    def reserve(ctx: TrustedContext) -> Any:
+        # Cooldown and token quota come first: they cost nothing and take no queue place.
+        supervisor()
+        security = monitor()
+        if security is not None:
+            security.admit(subject(ctx))
+        return gate.reserve(subject(ctx))
 
     def context(authorization: Annotated[str | None, Header()] = None) -> TrustedContext:
         table = credentials if credentials is not None else load_credentials()
@@ -120,6 +139,9 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
         for key, ctx in table.items():
             if hmac.compare_digest(key, digest):
                 return ctx
+        security = monitor()
+        if security is not None:
+            security.auth_failed()
         raise HTTPException(401, "unknown credential")
 
     @app.get("/healthz")
@@ -132,7 +154,7 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
     @app.post("/v1/chap12/analyze", response_model=FinalResponse)
     async def analyze(request: AnalysisRequest, http_request: Request,
                       ctx: Annotated[TrustedContext, Depends(context)]) -> Any:
-        ticket = gate.reserve(subject(ctx))  # 429 / 503 at once if there is no place
+        ticket = reserve(ctx)  # 429 / 503 at once if there is no place
 
         async def execute() -> FinalResponse:
             try:
@@ -162,7 +184,7 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
                              ctx: Annotated[TrustedContext, Depends(context)]
                              ) -> StreamingResponse:
         # A request with no place is refused before the stream starts (plain 429 / 503).
-        ticket = gate.reserve(subject(ctx))
+        ticket = reserve(ctx)
         must_wait = gate.inflight >= gate.limits.max_inflight
         outbox: asyncio.Queue[tuple[str, Any] | None] = asyncio.Queue()
 
@@ -226,7 +248,9 @@ def create_app(supervisor_factory: Callable[[], Any] | None = None,
         if subject(ctx) not in allowed_monitors:
             raise HTTPException(403, "monitoring permission required")
         config = getattr(state.get("supervisor"), "config", {})
-        return JSONResponse(gate.stats() | {"config": config},
+        security = monitor()
+        extra = {} if security is None else {"security": security.stats()}
+        return JSONResponse(gate.stats() | {"config": config} | extra,
                             headers={"Cache-Control": "no-store"})
 
     return app

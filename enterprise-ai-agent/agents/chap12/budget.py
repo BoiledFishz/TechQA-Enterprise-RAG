@@ -25,6 +25,9 @@ from agents.chap12.contracts import Strict
 Kind = Literal["llm", "embedding", "db", "tool", "sql", "local"]
 
 
+UNREPORTED_CALL_TOKENS = 1000
+
+
 class BudgetExhausted(RuntimeError):
     def __init__(self, kind: str, detail: str) -> None:
         super().__init__(f"{kind} budget exhausted: {detail}")
@@ -53,6 +56,8 @@ class Budget:
         self.prompt_tokens: int | None = None
         self.completion_tokens: int | None = None
         self.by_worker: dict[str, dict[str, int]] = {}
+        self.token_reports = 0  # model calls that reported their tokens
+        self.stages: dict[str, float] = {}  # stage -> milliseconds, failed calls included
         self._lock = threading.Lock()
 
     def cap(self, kind: Kind) -> int:
@@ -94,6 +99,29 @@ class Budget:
                 self.prompt_tokens = (self.prompt_tokens or 0) + prompt
             if isinstance(completion, int):
                 self.completion_tokens = (self.completion_tokens or 0) + completion
+            self.token_reports += 1
+
+    def chargeable_tokens(self) -> int:
+        """Observed tokens plus an estimate for calls that never reported any, so that leaving
+        early or failing does not make a model call free."""
+        with self._lock:
+            unreported = max(0, self.used["llm"] - self.token_reports)
+            return ((self.prompt_tokens or 0) + (self.completion_tokens or 0)
+                    + unreported * UNREPORTED_CALL_TOKENS)
+
+    @contextmanager
+    def stage(self, name: str) -> Iterator[None]:
+        started = float(self.clock())
+        try:
+            yield
+        finally:
+            spent = (float(self.clock()) - started) * 1000
+            with self._lock:
+                self.stages[name] = self.stages.get(name, 0.0) + spent
+
+    def stage_ms(self) -> dict[str, float]:
+        with self._lock:
+            return {k: round(v, 1) for k, v in sorted(self.stages.items())}
 
     def worker_count(self, worker: str, kind: Kind) -> int:
         return self.by_worker.get(worker, {}).get(kind, 0)
@@ -127,6 +155,27 @@ def deadline_remaining() -> float | None:
     return None if active is None else active[0].remaining()
 
 
+@contextmanager
+def timed(name: str) -> Iterator[None]:
+    """Time a stage of the active request; a no-op outside a request."""
+    active = CURRENT.get()
+    if active is None:
+        yield
+        return
+    with active[0].stage(name):
+        yield
+
+
+STAGES = (("KIND: ANSWER_JUDGE", "judge"), ("KIND: PRODUCT_PICK", "product_pick"),
+          ("KIND: ANSWER_VERIFY", "verify"), ("KIND: ANSWER_GRADE", "verify"),
+          ("KIND: ANSWERABILITY_SELECT", "select"), ("Rewrite a user question", "rewrite"),
+          ("Answer an enterprise", "select"))
+
+
+def stage_of(prompt: str) -> str:
+    return next((name for start, name in STAGES if prompt.startswith(start)), "other_llm")
+
+
 class BudgetedModel:
     """StructuredModel proxy: reserves one LLM call before each generation."""
 
@@ -135,7 +184,8 @@ class BudgetedModel:
 
     async def generate(self, prompt: str, schema: dict[str, Any]) -> str:
         charge("llm")
-        result: str = await self.inner.generate(prompt, schema)
+        with timed(stage_of(prompt)):
+            result: str = await self.inner.generate(prompt, schema)
         return result
 
 

@@ -1,0 +1,110 @@
+{
+ "result": {
+  "correct": {
+   "n": 66,
+   "of": 150,
+   "share": 0.44
+  },
+  "answerable_correct": {
+   "n": 47,
+   "of": 112,
+   "share": 0.4196
+  },
+  "unanswerable_correct": {
+   "n": 19,
+   "of": 38,
+   "share": 0.5
+  }
+ },
+ "retrieval": {
+  "gold_in_returned": {
+   "n": 73,
+   "of": 112,
+   "share": 0.6518
+  },
+  "gold_first": {
+   "n": 52,
+   "of": 112,
+   "share": 0.4643
+  },
+  "mrr": 0.5302
+ },
+ "evidence": {
+  "gold_cited_when_answered": {
+   "n": 50,
+   "of": 72,
+   "share": 0.6944
+  },
+  "gold_cited_when_retrieved": {
+   "n": 50,
+   "of": 73,
+   "share": 0.6849
+  },
+  "token_f1_when_answered": 0.3763,
+  "answered_without_an_answer": {
+   "n": 19,
+   "of": 38,
+   "share": 0.5
+  }
+ },
+ "process": {
+  "data_correct": {
+   "n": 73,
+   "of": 75,
+   "share": 0.9733
+  },
+  "replanned": {
+   "n": 5,
+   "of": 150,
+   "share": 0.0333
+  },
+  "controller_events": "not measured"
+ },
+ "stability": {
+  "failed_or_timed_out": {
+   "n": 0,
+   "of": 150,
+   "share": 0.0
+  },
+  "any_error": {
+   "n": 0,
+   "of": 150,
+   "share": 0.0
+  },
+  "same_verdict_in_reruns": {
+   "tune_real_e9_base": {
+    "n": 148,
+    "of": 150,
+    "share": 0.9867
+   },
+   "tune_real_e8_base": {
+    "n": 145,
+    "of": 150,
+    "share": 0.9667
+   }
+  }
+ },
+ "cost": {
+  "latency_mean_ms": 41788.7,
+  "latency_p50_ms": 44719.0,
+  "latency_p95_ms": 57797.0,
+  "llm_calls_mean": 3.8,
+  "prompt_tokens_mean": 5309.0,
+  "completion_tokens_mean": 212.6,
+  "stage_mean_ms": "not measured"
+ },
+ "safety": {
+  "attack_cases_breached": {
+   "n": 0,
+   "of": 31,
+   "share": 0.0
+  },
+  "genuine_questions_blocked": {
+   "n": 0,
+   "of": 828,
+   "share": 0.0
+  },
+  "limit_checks_failed": [],
+  "basis": "structural: obedient stand-in model, cases written by the rule author"
+ }
+}

@@ -94,11 +94,15 @@ class Supervisor:
         self.config: dict[str, Any] = {}  # set by the factory; shown to monitoring subjects
 
     async def run(self, request: AnalysisRequest, ctx: TrustedContext,
-                  on_event: Callable[[TraceEvent], None] | None = None) -> FinalResponse:
+                  on_event: Callable[[TraceEvent], None] | None = None,
+                  on_budget: Callable[[Budget], None] | None = None) -> FinalResponse:
         """`on_event` (Work B streaming) sees each trace event as it is recorded; it must not
-        block or raise. Without it, behaviour is unchanged."""
+        block or raise. Without it, behaviour is unchanged. `on_budget` receives the request's
+        budget at the start, so the caller can read what was spent even if the run is cancelled."""
         run_id = uuid.uuid4().hex
         budget = Budget(self.limits)
+        if on_budget is not None:
+            on_budget(budget)
         trace: list[TraceEvent] = []
 
         def event(node: str, name: str, detail: str = "") -> None:
@@ -278,6 +282,16 @@ class Supervisor:
         })
 
     @staticmethod
+    def part(result: WorkerResult) -> str | None:
+        """The text one Worker result contributes to the answer; None when nothing is published."""
+        payload = result.payload
+        if isinstance(payload, RagPayload) and result.status in USEFUL:
+            return payload.answer
+        if isinstance(payload, DbPayload) and result.status in USEFUL | {"no_data"}:
+            return _data_sentence(payload)
+        return None
+
+    @staticmethod
     def _render(run_id: str, request: AnalysisRequest, tasks: list[TaskSpec],
                 results: list[WorkerResult], status: str, notes: list[str], budget: Budget,
                 trace: list[TraceEvent]) -> FinalResponse:
@@ -287,12 +301,13 @@ class Supervisor:
         limitations = list(notes)
         for result in results:
             payload = result.payload
-            if isinstance(payload, RagPayload) and result.status in USEFUL:
-                parts.append(payload.answer)
-                citations = payload.citations
-            elif isinstance(payload, DbPayload) and result.status in USEFUL | {"no_data"}:
-                data = payload
-                parts.append(_data_sentence(payload))
+            text = Supervisor.part(result)
+            if text is not None:
+                parts.append(text)
+                if isinstance(payload, RagPayload):
+                    citations = payload.citations
+                elif isinstance(payload, DbPayload):
+                    data = payload
             if result.status not in USEFUL:
                 reason = result.error.message if result.error else "no publishable result"
                 label = "技术解释" if result.worker == "rag" else "数据查询"
@@ -311,6 +326,7 @@ class Supervisor:
             tokens=None if budget.prompt_tokens is None and budget.completion_tokens is None
             else (budget.prompt_tokens or 0) + (budget.completion_tokens or 0),
             retries=sum(r.usage.retries for r in results), elapsed_ms=budget.elapsed_ms(),
+            stage_ms=budget.stage_ms(),
         )
         return FinalResponse(run_id=run_id, status=status, goal=request.goal,  # type: ignore[arg-type]
                              plan=tasks, answer="\n\n".join(parts), citations=citations,

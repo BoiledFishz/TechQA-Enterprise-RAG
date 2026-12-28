@@ -71,6 +71,27 @@ event: error      {"status": 503, "reason": "queue_timeout", "retry_after": 30}
 只有 `CHAP12_MONITOR_SUBJECTS`（格式 `租户/主体,租户/主体`）里的主体能看，其余有效凭证返回 403，
 响应带 `Cache-Control: no-store`。默认不配置时谁都看不到。这一版没有按租户拆分的统计。
 
+统计里的 `security` 一节给出安全事件计数、正在冷却的主体和最近 50 条告警。只记类别和凭证里的主体，不记问题或答案原文。
+
+## 4a. 安全检查（2026-12-27）
+
+顺序：凭证 → 冷却与额度 → 准入排队 → 输入检查 → 编排器 → 输出检查。
+
+| 设置 | 默认 | 作用 |
+| --- | --- | --- |
+| `CHAP12_TOKENS_PER_HOUR` | 200000 | 每个主体一小时滑动窗口内的 token 额度，约为本机每小时产能的一半；0 为不限。超出返回 429 `token_quota` |
+| `CHAP12_STRIKES` | 5 | 10 分钟内被拒绝这么多次就冷却，返回 429 `security_cooldown` |
+| `CHAP12_COOLDOWN_SECONDS` | 300 | 冷却时长 |
+| `CHAP12_GUARD` | on | `off` 只用于前后对照测量 |
+| `CHAP12_ALLOW_UNVERIFIED_INDEX` | 未设 | `1` 跳过启动时的索引内容核对 |
+| `CHAP12_ORCHESTRATOR` | supervisor | `loop` 为模型自主循环 |
+| `CHAP12_LOOP_MAX_TURNS` | 6 | 自主循环的轮数上限 |
+
+- 被输入检查拦下的请求仍是 HTTP 200，`status=permission_denied`，错误类别 `policy_blocked`；响应不说明命中了哪条规则。
+- 额度在请求结束后入账，客户端中途断开也照算；没有回报 token 的模型调用按每次 1000 估算。同一主体的并发请求可能在入账前一起通过，超出量以“并发数 × 单请求预算”为限。
+- 计数在内存里，单进程有效，重启清零。压测时一个主体会很快用完额度，请设 `CHAP12_TOKENS_PER_HOUR=0`。
+- 自主循环返回的 `clarification` 是对用户的追问；服务不保存会话，客户端应把补充信息写进新的完整问题再发。
+
 ## 5. 压测（模拟模式）
 
 `python -m evaluation.chap12_loadtest --levels 1,2,4,8,16 --duration 2400`

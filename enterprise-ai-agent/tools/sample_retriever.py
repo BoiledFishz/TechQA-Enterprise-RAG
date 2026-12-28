@@ -19,7 +19,8 @@ from rag.retrieval.pipeline import RetrievalConfig, RetrievalPipeline
 from rag.techqa.retrieval import FullSparseRetriever, TechQAParentResolver
 from rag.techqa.settings import acceptance_score
 
-from agents.chap12.budget import BudgetedEmbedder, BudgetExhausted
+from agents.chap12.budget import BudgetedEmbedder, BudgetExhausted, timed
+from agents.chap12.guard import withhold
 from agents.chap12.metered import CountingReranker, MeteredIndex
 from agents.chap12.rag_worker import doc_id
 from agents.chap12.scope import (
@@ -170,6 +171,10 @@ class SampleRetrieverTool(TechQARetrieverTool):
         self.parents = TechQAParentResolver(index)
 
     async def invoke(self, request: RetrieverInput) -> list[Document]:
+        with timed("retrieval"):
+            return await self._invoke(request)
+
+    async def _invoke(self, request: RetrieverInput) -> list[Document]:
         from agents.chap12 import tracing
 
         filters = self.secure_filters(request.filters)
@@ -219,6 +224,9 @@ class SampleRetrieverTool(TechQARetrieverTool):
             parent = by_id.get(str(result.metadata.get("parent_id")))
             if parent is None or any(d.chunk_id == parent.chunk_id for d in output):
                 continue
+            if withhold(doc_id(parent.source_file), result.text, parent.text,
+                        str(parent.metadata.get("title") or "")):
+                continue  # instructions aimed at a model: neither selected nor published
             if calibrated is not None and not outcome.diagnostics.reranker_fallback:
                 score, threshold = result.score, (REFUSE if refuse else calibrated)
             else:

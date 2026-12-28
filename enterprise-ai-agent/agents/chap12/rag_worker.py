@@ -16,6 +16,7 @@ from agents.chap12.contracts import (
     WorkerError,
     WorkerResult,
 )
+from agents.chap12.guard import quarantine
 from agents.chap12.scope import branch_failures, product_scope
 from models.errors import DependencyUnavailable
 from models.schemas import AgentRun, QueryRequest
@@ -80,7 +81,7 @@ class RagWorker:
         try:
             budget.reserve("tool", self.name)
             with metered(budget, self.name), product_scope(ctx.allowed_product_ids), \
-                    branch_failures() as failures:
+                    branch_failures() as failures, quarantine() as held:
                 run = await asyncio.wait_for(self.agent.run(QueryRequest(query=request.query)),
                                              timeout=min(self.timeout, budget.remaining()))
         except TimeoutError:
@@ -98,6 +99,10 @@ class RagWorker:
         for name in failed_branches:
             limitations.append(f"{BRANCH_NAMES.get(name, name)}本次失败，结果只来自其余检索方式，"
                                "可能遗漏相关文档。")
+        quarantined = list(dict.fromkeys(name for name, _ in held))
+        if quarantined:
+            limitations.append(f"有 {len(quarantined)} 篇检索到的文档含有针对模型的指令，"
+                               "已隔离，未用于回答。")
         trace, response = run.trace, run.response
         tracing.record("rag", {
             "rewritten_query": trace.rewritten_query, "rewrite_fallback": trace.rewrite_fallback,
@@ -120,7 +125,7 @@ class RagWorker:
             confidence=response.confidence, rag_status=trace.status,
             rewritten_query=trace.rewritten_query,
             retrieved_doc_ids=list(dict.fromkeys(doc_id(c) for c in trace.candidate_ids)),
-            failed_branches=failed_branches,
+            failed_branches=failed_branches, quarantined_docs=quarantined,
         )
         if status == "failed":
             return result(status, payload, WorkerError(

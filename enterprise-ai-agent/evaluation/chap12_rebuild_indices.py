@@ -18,10 +18,8 @@ with --install copies verified indices into `.rag_data`. Needs the full TechQA i
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -29,6 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from rag.techqa.data import ROOT
+
+from agents.chap12.integrity import digest
 
 AGENT = Path(__file__).resolve().parents[1]
 HERE = AGENT / "evaluation/chap12"
@@ -45,28 +45,7 @@ SPLITS: dict[str, tuple[int, Path, list[Path]]] = {
                  [HERE / "sample_manifest.json", HERE / "tune/sample_manifest.json",
                   HERE / "confirm/sample_manifest.json"]),
 }
-CONTENT_TABLES = {"index": ["manifest", "docs", "technotes", "document_products", "vocabulary"],
-                  "dense": ["manifest", "chunks"]}
 COMPARED_FILES = ["tasks.jsonl", "gold.jsonl"]
-
-
-def digest(path: Path, kind: str) -> dict[str, Any]:
-    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    out: dict[str, Any] = {}
-    try:
-        for table in CONTENT_TABLES[kind]:
-            columns = [r[1] for r in db.execute(f"PRAGMA table_info({table})")]
-            order = ", ".join(f'"{c}"' for c in columns)
-            h = hashlib.sha256()
-            rows = 0
-            for row in db.execute(f'SELECT {order} FROM "{table}" ORDER BY {order}'):
-                h.update(json.dumps([r.hex() if isinstance(r, bytes) else r for r in row],
-                                    ensure_ascii=False).encode("utf-8"))
-                rows += 1
-            out[table] = {"rows": rows, "sha256": h.hexdigest()}
-    finally:
-        db.close()
-    return out
 
 
 def current(split: str) -> dict[str, Path]:

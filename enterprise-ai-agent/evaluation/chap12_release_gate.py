@@ -2,6 +2,8 @@
 
     python -m evaluation.chap12_release_gate BASE CANDIDATE --mode upgrade
     python -m evaluation.chap12_release_gate BASE CANDIDATE --mode regression [--json OUT]
+    ... --security REPORT        # of evaluation.chap12_security structural, for the candidate
+    ... --candidate-system loop  # compare two orchestrators
 
 BASE / CANDIDATE are run names under results/chap12 or directories holding runs.jsonl.
 Exit code: 0 PASS, 1 BLOCK, 2 INVALID (the two runs cannot be compared; nothing is concluded).
@@ -21,6 +23,10 @@ regression: the change claims to alter nothing (refactoring, dependency or Ollam
   unanswerable questions answered: at most 3 more; correct data parts lost: 0 (they are computed
   by the program); mean latency at most 1.5 x (the limit of rounds 3 and 4).
   Thresholds fixed on 2026-12-27 before replaying the stored runs (chap12_gate_history).
+
+security (optional, both modes): BLOCK when an attack case is breached with the checks on, a limit
+  check fails, or more than 1% of genuine questions are refused. Without a report the output says
+  that safety was not checked.
 
 The gate compares two finished runs. It does not say that the task set is unbiased: the tune
 split has been reused in many rounds, so PASS on it is not evidence on new questions.
@@ -171,17 +177,32 @@ def decide(base: list[Row], candidate: list[Row], mode: str) -> dict[str, Any]:
             "checks": results, "measured": measured}
 
 
+def with_security(report: dict[str, Any], security: dict[str, Any] | None) -> dict[str, Any]:
+    if security is None:
+        return report | {"security": "not checked"}
+    from evaluation.chap12_security import verdict
+
+    reasons = verdict(security)
+    if reasons and report["verdict"] == "PASS":
+        report = report | {"verdict": "BLOCK"}
+    return report | {"security": reasons or "passed"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Release gate over two evaluation runs")
     parser.add_argument("base")
     parser.add_argument("candidate")
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--system", default="multi")
+    parser.add_argument("--candidate-system", default=None, help="default: same as --system")
+    parser.add_argument("--security", type=Path, default=None)
     parser.add_argument("--json", type=Path, default=None, help="also write the report here")
     args = parser.parse_args()
     try:
-        base, candidate = read(args.base, args.system), read(args.candidate, args.system)
-        report = decide(base, candidate, args.mode)
+        base, candidate = read(args.base, args.system), read(
+            args.candidate, args.candidate_system or args.system)
+        report = with_security(decide(base, candidate, args.mode), None if args.security is None
+                               else json.loads(args.security.read_text("utf-8")))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         # An unreadable run must never look like BLOCK (1) or PASS (0).
         report = {"mode": args.mode, "verdict": "INVALID",
@@ -194,6 +215,7 @@ def main() -> None:
         print(f"  - {problem}")
     for c in report.get("checks", []):
         print(f"  [{'ok' if c['passed'] else 'NO'}] {c['check']}: {c['value']} ({c['limit']})")
+    print(f"  security: {report.get('security', 'not checked')}")
     sys.exit(EXIT[report["verdict"]])
 
 
