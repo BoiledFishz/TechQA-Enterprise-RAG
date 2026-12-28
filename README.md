@@ -99,7 +99,7 @@ python -m evaluation.chap12_release_gate tune_real_e10_base <新运行> --mode u
 python -m evaluation.chap12_release_gate tune_real_e10_base <新运行> --mode regression   # 声称没变，如重构、换依赖版本
 ```
 
-退出码 0 通过，1 拦下，2 两次运行不可比（题目不同、重复记录或错误过多）。用历史运行回放，25 次比较的结论与当时一致；150 题时，真实净增 5 题的改动只有约一半机会通过，所以“没采用”不等于“没效果”。推算与假设见 [gate_history.md](enterprise-ai-agent/evaluation/results/chap12/gate_history.md)。
+退出码 0 通过，1 拦下，2 两次运行不可比（题集文件、金标或评分代码不同，题目不同，记录重复或格式不对，错误过多）。用历史运行回放，25 次比较的结论与当时一致；150 题时，真实净增 5 题的改动只有约一半机会通过，所以“没采用”不等于“没效果”。推算与假设见 [gate_history.md](enterprise-ai-agent/evaluation/results/chap12/gate_history.md)。
 
 局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 

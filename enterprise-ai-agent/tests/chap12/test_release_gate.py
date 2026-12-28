@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from evaluation.chap12_release_gate import decide, read
+from evaluation.chap12_release_gate import decide, malformed, provenance, read
 
 ROOT = Path(__file__).resolve().parents[2]
 Rows = list[dict[str, Any]]
@@ -108,29 +108,101 @@ def test_eight_errors_of_150_are_still_comparable() -> None:
     assert decide(run(), candidate, "regression")["verdict"] == "PASS"
 
 
+def cli(tmp_path: Path, base: Rows | str, candidate: Rows | str, *extra: str,
+        summaries: tuple[Any, Any] = ({}, {}), mode: str = "regression") -> tuple[int, str]:
+    """Run the command as a user would; summaries default to the same task file."""
+    for name, rows, summary in (("base", base, summaries[0]), ("new", candidate, summaries[1])):
+        folder = tmp_path / name
+        folder.mkdir(exist_ok=True)
+        text = rows if isinstance(rows, str) else "\n".join(map(json.dumps, rows))
+        (folder / "runs.jsonl").write_text(text, encoding="utf-8")
+        (folder / "summary.json").unlink(missing_ok=True)
+        if summary is not None:
+            (folder / "summary.json").write_text(json.dumps(
+                {"tasks_file_sha256": "a" * 64, "split": "tune"} | summary), encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-m", "evaluation.chap12_release_gate", str(tmp_path / "base"),
+         str(tmp_path / "new"), "--mode", mode, *extra],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    assert not done.stderr, done.stderr
+    return done.returncode, done.stdout
+
+
 def test_command_line_exit_codes(tmp_path: Path) -> None:
-    def write(name: str, text: str) -> str:
-        (tmp_path / name).mkdir()
-        (tmp_path / name / "runs.jsonl").write_text(text, encoding="utf-8")
-        return str(tmp_path / name)
-
-    def dump(rows: Rows) -> str:
-        return "\n".join(map(json.dumps, rows))
-
-    base = write("base", dump(run()))
-    worse = write("worse", dump(flip(run(), 0, 10, False)))
-    garbage = write("garbage", "{not json")
-    for candidate, code, word in ((base, 0, "PASS"), (worse, 1, "BLOCK"),
-                                  (garbage, 2, "INVALID"),
-                                  (str(tmp_path / "missing"), 2, "INVALID")):
-        out = tmp_path / "report.json"
-        done = subprocess.run(
-            [sys.executable, "-m", "evaluation.chap12_release_gate", base, candidate,
-             "--mode", "regression", "--json", str(out)],
-            cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
-        assert done.returncode == code, done.stderr
-        assert done.stdout.startswith(word)
+    out = tmp_path / "report.json"
+    for candidate, code, word in ((run(), 0, "PASS"), (flip(run(), 0, 10, False), 1, "BLOCK"),
+                                  ("{not json", 2, "INVALID"), ("[1]", 2, "INVALID")):
+        got = cli(tmp_path, run(), candidate, "--json", str(out))
+        assert (got[0], got[1].split()[0]) == (code, word)
         assert json.loads(out.read_text("utf-8"))["verdict"] == word
+
+
+def test_runs_on_different_task_files_are_invalid(tmp_path: Path) -> None:
+    for field in ("tasks_file_sha256", "split", "gold_file_sha256", "scoring_sha256"):
+        code, text = cli(tmp_path, run(), run(), "--allow-unverified",
+                         summaries=({field: "x"}, {field: "y"}))
+        assert code == 2 and f"{field} differs" in text, field
+
+
+def test_missing_fingerprint_needs_an_explicit_option(tmp_path: Path) -> None:
+    code, text = cli(tmp_path, run(), run(), summaries=(None, {}))
+    assert code == 2 and "tasks_file_sha256 is not recorded" in text
+    code, text = cli(tmp_path, run(), run(), "--allow-unverified", summaries=(None, {}))
+    assert code == 0 and "not recorded by both runs: split, tasks_file_sha256" in text
+
+
+@pytest.mark.parametrize(("path", "value"), [
+    (("score",), None), (("score", "correct"), "False"), (("score", "correct"), 1),
+    (("score", "answerable"), None), (("score", "data_correct"), "True"),
+    (("score", "token_f1"), float("nan")), (("score", "token_f1"), "0.5"),
+    (("published",), "yes"), (("published",), None), (("status",), "done"), (("type",), "other"),
+    (("latency_ms",), float("inf")), (("latency_ms",), -1), (("latency_ms",), None),
+    (("repeat",), True), (("repeat",), 0), (("repeat",), "1"), (("task_id",), None)])
+@pytest.mark.parametrize("mode", ["upgrade", "regression"])
+def test_malformed_records_are_invalid(tmp_path: Path, path: tuple[str, ...], value: Any,
+                                       mode: str) -> None:
+    rows = run()
+    target = rows[0]
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = value
+    for pair in ((run(), rows), (rows, run())):
+        report = decide(*pair, mode)
+        assert report["verdict"] == "INVALID" and path[-1] in report["problems"][0]
+    code, text = cli(tmp_path, run(), rows, mode=mode)
+    assert code == 2 and text.startswith("INVALID")
+
+
+def test_every_stored_run_is_well_formed() -> None:
+    from evaluation.chap12_paired import RESULTS
+
+    for file in sorted(RESULTS.glob("*/runs.jsonl")):
+        assert malformed(read(str(file.parent))) == [], file.parent.name
+
+
+def test_f1_is_compared_unrounded_and_reported_when_not_measured() -> None:
+    def scored(value: float) -> Rows:
+        rows = run()
+        for r in rows[:100]:
+            r["score"]["token_f1"] = value
+        return rows
+
+    assert decide(scored(0.8), scored(0.75001), "regression")["verdict"] == "PASS"
+    report = decide(scored(0.8), scored(0.74996), "regression")
+    assert failed_checks(report) == ["token F1, answered by both"]
+    silent = run()
+    for r in silent[:100]:
+        r["published"] = False
+    check = next(c for c in decide(silent, silent, "regression")["checks"]
+                 if c["check"].startswith("token F1"))
+    assert check["value"] == "not measured" and check["passed"]
+
+
+def test_provenance_names_gaps_of_old_runs() -> None:
+    old = {"split": "tune", "tasks_file_sha256": "a"}
+    new = old | {"gold_file_sha256": "g", "scoring_sha256": "s"}
+    assert provenance(old, new) == ([], ["gold_file_sha256", "scoring_sha256"])
+    assert provenance(new, new) == ([], [])
 
 
 def test_text_false_is_not_published(tmp_path: Path) -> None:

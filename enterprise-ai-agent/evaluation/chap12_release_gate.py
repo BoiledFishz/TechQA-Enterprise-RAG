@@ -7,6 +7,11 @@ BASE / CANDIDATE are run names under results/chap12 or directories holding runs.
 Exit code: 0 PASS, 1 BLOCK, 2 INVALID (the two runs cannot be compared; nothing is concluded).
 
 INVALID, checked first and in both modes:
+  - the task files differ, or a run does not say which task file it used (summary.json);
+    --allow-unverified accepts a missing fingerprint, never a different one;
+  - gold file or scoring code differ. Runs before 2026-12-28 did not record these: the report
+    then lists them as unverified;
+  - a record is malformed: wrong type, unknown status, a text where a truth value belongs;
   - no records, or a task recorded twice;
   - the runs do not hold exactly the same tasks with the same types and answerability;
   - more than 8 of 150 tasks (5.3%) of either run carry an error (the E9b rule). A lost
@@ -30,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from collections import Counter
@@ -47,6 +53,11 @@ MAX_F1_DROP = 0.05
 MAX_MORE_WRONGLY_ANSWERED = 3
 MAX_DATA_LOST = 0
 MAX_LATENCY_RATIO = 1.5
+NOT_MEASURED = "not measured"
+TYPES = {"explain", "data", "explain_and_data"}
+STATUSES = {"completed", "partial", "no_data", "permission_denied", "timeout", "failed"}
+REQUIRED = ("tasks_file_sha256",)
+FINGERPRINT = ("split", *REQUIRED, "gold_file_sha256", "scoring_sha256")
 
 Row = dict[str, Any]
 Key = tuple[str, int]
@@ -56,10 +67,80 @@ def read(run: str, system: str = "multi") -> list[Row]:
     path = Path(run)
     folder = path if (path / "runs.jsonl").is_file() else RESULTS / run
     lines = (folder / "runs.jsonl").read_text("utf-8-sig").splitlines()
-    rows = [r for r in map(json.loads, filter(str.strip, lines)) if r["system"] == system]
-    for r in rows:  # some early runs stored the text "True" / "False"
-        r["published"] = r["published"] in (True, "True")
+    records = [json.loads(line) for line in lines if line.strip()]
+    if not all(isinstance(r, dict) for r in records):
+        raise ValueError("a line of runs.jsonl is not a record")
+    rows = [r for r in records if r.get("system") == system]
+    for r in rows:
+        # The one legacy format: early runs stored `published` as the text "True" / "False".
+        if isinstance(r.get("published"), str):
+            r["published"] = {"True": True, "False": False}.get(r["published"])
     return rows
+
+
+def fingerprint(run: str) -> dict[str, Any]:
+    """What the run says about its task file, gold file and scoring code (None = not recorded)."""
+    path = Path(run)
+    folder = path if (path / "runs.jsonl").is_file() else RESULTS / run
+    file = folder / "summary.json"
+    summary = json.loads(file.read_text("utf-8-sig")) if file.is_file() else {}
+    if not isinstance(summary, dict):
+        raise ValueError("summary.json is not an object")
+    return {name: summary.get(name) for name in FINGERPRINT}
+
+
+def provenance(base: dict[str, Any], candidate: dict[str, Any], allow_unverified: bool = False
+               ) -> tuple[list[str], list[str]]:
+    """(problems, unverified): differences make the runs incomparable, gaps are named."""
+    wrong, unverified = [], []
+    for name in FINGERPRINT:
+        a, b = base.get(name), candidate.get(name)
+        if a is not None and b is not None:
+            if a != b:
+                wrong.append(f"{name} differs: {str(a)[:12]} / {str(b)[:12]}")
+        else:
+            unverified.append(name)
+            if name in REQUIRED and not allow_unverified:
+                wrong.append(f"{name} is not recorded; --allow-unverified accepts that")
+    return wrong, unverified
+
+
+def malformed(rows: list[Row]) -> list[str]:
+    """Why a record cannot be counted. Checked before anything is computed from it."""
+    def number(value: Any) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value)
+
+    out = []
+    for i, r in enumerate(rows):
+        bad = []
+        task, repeat, score = r.get("task_id"), r.get("repeat", 1), r.get("score")
+        if not isinstance(task, str) or not task:
+            bad.append("task_id")
+        if not isinstance(repeat, int) or isinstance(repeat, bool) or repeat < 1:
+            bad.append("repeat")
+        if r.get("type") not in TYPES:
+            bad.append("type")
+        if r.get("status") not in STATUSES:
+            bad.append("status")
+        if not isinstance(r.get("published"), bool):
+            bad.append("published")
+        if not number(r.get("latency_ms")) or r["latency_ms"] < 0:
+            bad.append("latency_ms")
+        if not isinstance(r.get("failed_branches") or [], list):
+            bad.append("failed_branches")
+        if not isinstance(score, dict):
+            bad.append("score")
+        else:
+            needed = {"correct"} | ({"data_correct"} if r.get("type") != "explain" else set()) \
+                | ({"answerable"} if r.get("type") != "data" else set())
+            bad += [f"score.{f}" for f in sorted(needed) if not isinstance(score.get(f), bool)]
+            f1 = score.get("token_f1")
+            if f1 is not None and not (number(f1) and 0 <= f1 <= 1):
+                bad.append("score.token_f1")
+        if bad:
+            out.append(f"record {i + 1} ({task!r}): invalid {', '.join(bad)}")
+    return out
 
 
 def key(row: Row) -> Key:
@@ -77,6 +158,12 @@ def problems(base: list[Row], candidate: list[Row]) -> list[str]:
     for name, rows in (("baseline", base), ("candidate", candidate)):
         if not rows:
             out.append(f"{name}: no records for this system")
+            continue
+        broken = malformed(rows)
+        if broken:
+            out += [f"{name}: {x}" for x in broken[:5]]
+            if len(broken) > 5:
+                out.append(f"{name}: {len(broken) - 5} more malformed records")
             continue
         repeated = [k for k, n in Counter(map(key, rows)).items() if n > 1]
         if repeated:
@@ -110,9 +197,10 @@ def measure(base: list[Row], candidate: list[Row]) -> dict[str, Any]:
     both = [k for k in a if a[k]["score"].get("answerable") and a[k]["published"]
             and b[k]["published"]]
 
-    def f1(rows: dict[Key, Row]) -> float:
-        return statistics.fmean(float(rows[k]["score"].get("token_f1") or 0) for k in both
-                                ) if both else 0.0
+    def f1(rows: dict[Key, Row]) -> float | None:
+        """None: nothing to compare, or a run from before token F1 was recorded."""
+        values = [rows[k]["score"].get("token_f1") for k in both]
+        return statistics.fmean(values) if values and None not in values else None
 
     def wrongly_answered(rows: dict[Key, Row]) -> int:
         return sum(1 for r in rows.values()
@@ -130,23 +218,28 @@ def measure(base: list[Row], candidate: list[Row]) -> dict[str, Any]:
         "wins": len(wins), "losses": len(losses), "net": len(wins) - len(losses),
         "lost_answerable": sum(bool(a[k]["score"].get("answerable")) for k in losses),
         "failed": [failed(a), failed(b)],
-        "token_f1_both_answered": [round(f1(a), 4), round(f1(b), 4)],
+        "token_f1_both_answered": [f1(a), f1(b)],
         "wrongly_answered": [wrongly_answered(a), wrongly_answered(b)],
         "data_lost": sum(ok(a[k], "data_correct") and not ok(b[k], "data_correct") for k in a),
-        "latency_mean_ms": [round(latency(a), 1), round(latency(b), 1)],
+        "latency_mean_ms": [latency(a), latency(b)],
         "loss_tasks": sorted(k[0] for k in losses), "win_tasks": sorted(k[0] for k in wins),
     }
 
 
 def checks(m: dict[str, Any], mode: str) -> list[dict[str, Any]]:
+    # Compared as measured; rounding is for display only.
     f1_base, f1_new = m["token_f1_both_answered"]
+    if f1_base is None or f1_new is None:
+        f1_check = ("token F1, answered by both", NOT_MEASURED, "no pair to compare", True)
+    else:
+        f1_check = ("token F1, answered by both", round(f1_new, 4),
+                    f">= {round(f1_base - MAX_F1_DROP, 4)}", f1_new >= f1_base - MAX_F1_DROP)
     out = [("net paired wins", m["net"], f">= {MIN_NET[mode]}", m["net"] >= MIN_NET[mode]),
            ("correct answerable answers lost", m["lost_answerable"], f"<= {MAX_LOST}",
             m["lost_answerable"] <= MAX_LOST),
            ("failed or timed out", m["failed"][1], f"<= {m['failed'][0]} (baseline)",
             m["failed"][1] <= m["failed"][0]),
-           ("token F1, answered by both", f1_new, f">= {round(f1_base - MAX_F1_DROP, 4)}",
-            f1_new >= f1_base - MAX_F1_DROP)]
+           f1_check]
     if mode == "regression":
         wrong = m["wrongly_answered"][0] + MAX_MORE_WRONGLY_ANSWERED
         limit = MAX_LATENCY_RATIO * m["latency_mean_ms"][0]
@@ -154,7 +247,7 @@ def checks(m: dict[str, Any], mode: str) -> list[dict[str, Any]]:
                  m["wrongly_answered"][1] <= wrong),
                 ("correct data parts lost", m["data_lost"], f"<= {MAX_DATA_LOST}",
                  m["data_lost"] <= MAX_DATA_LOST),
-                ("mean latency (ms)", m["latency_mean_ms"][1], f"<= {round(limit, 1)}",
+                ("mean latency (ms)", round(m["latency_mean_ms"][1], 1), f"<= {round(limit, 1)}",
                  m["latency_mean_ms"][1] <= limit)]
     return [{"check": n, "value": v, "limit": lim, "passed": ok} for n, v, lim, ok in out]
 
@@ -177,12 +270,18 @@ def main() -> None:
     parser.add_argument("candidate")
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--system", default="multi")
+    parser.add_argument("--allow-unverified", action="store_true",
+                        help="accept a run that does not record its task file")
     parser.add_argument("--json", type=Path, default=None, help="also write the report here")
     args = parser.parse_args()
     try:
         base, candidate = read(args.base, args.system), read(args.candidate, args.system)
-        report = decide(base, candidate, args.mode)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        wrong, unverified = provenance(fingerprint(args.base), fingerprint(args.candidate),
+                                       args.allow_unverified)
+        report = decide(base, candidate, args.mode) if not wrong else {
+            "mode": args.mode, "verdict": "INVALID", "problems": wrong}
+        report["unverified"] = unverified
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # An unreadable run must never look like BLOCK (1) or PASS (0).
         report = {"mode": args.mode, "verdict": "INVALID",
                   "problems": [f"cannot read the runs: {type(exc).__name__}: {exc}"]}
@@ -194,6 +293,8 @@ def main() -> None:
         print(f"  - {problem}")
     for c in report.get("checks", []):
         print(f"  [{'ok' if c['passed'] else 'NO'}] {c['check']}: {c['value']} ({c['limit']})")
+    if report.get("unverified"):
+        print(f"  not recorded by both runs: {', '.join(report['unverified'])}")
     sys.exit(EXIT[report["verdict"]])
 
 
