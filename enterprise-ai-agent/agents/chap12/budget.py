@@ -207,6 +207,5 @@ class BudgetedEmbedder:
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         charge("embedding")
-        self.last_batch_size = len(texts)
         result: list[list[float]] = await self.inner.embed_documents(texts)
         return result

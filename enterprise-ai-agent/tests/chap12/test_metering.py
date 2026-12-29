@@ -52,6 +52,7 @@ class FakeEmbedder:
 def test_embedding_misses_and_cache_hits_are_separate(monkeypatch: pytest.MonkeyPatch) -> None:
     reranker = CountingReranker(True)
     reranker.embedder = BudgetedEmbedder(FakeEmbedder())  # type: ignore[assignment]
+    reranker.dimension = 2  # of the fake vectors
     reranker.cache = AGENT_ROOT / ".test_tmp" / f"cache-{uuid4().hex}.sqlite"
     reranker.cache.parent.mkdir(parents=True, exist_ok=True)
     candidates = [SearchResult(text=f"document {i} about streams", metadata={

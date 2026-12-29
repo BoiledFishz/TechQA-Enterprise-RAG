@@ -1,0 +1,492 @@
+[
+ {
+  "fault": "model_down",
+  "title": "模型服务连接被拒",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "model_oom",
+  "title": "模型服务 500（显存不足）",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "model_hang",
+  "title": "模型服务一直不返回",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "timeout",
+    "timeout"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "model_drop",
+  "title": "响应中途断开",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "model_not_json",
+  "title": "返回的不是 JSON",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "rewrite_fails",
+  "title": "只有改写失败",
+  "added": false,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "select_fails",
+  "title": "只有选证据失败",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "judge_fails",
+  "title": "只有判断失败",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "judge_missing",
+  "title": "判断模型不存在（404）",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "judge_hang",
+  "title": "判断一直不返回",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "timeout",
+    "timeout"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "judge_bad_schema",
+  "title": "判断输出不合格式",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "invalid_evidence"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "judge_cut_off",
+  "title": "判断输出被截断",
+  "added": false,
+  "status": "partial",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "embed_fails",
+  "title": "只有向量失败",
+  "added": false,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "embed_nan",
+  "title": "向量含无效值",
+  "added": false,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "embed_length",
+  "title": "向量长度不对，其余向量已在缓存",
+  "added": true,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": [
+   "6 恢复：之后第 1 次报 completed['rerank']，与故障前不同",
+   "6 恢复：之后第 2 次报 completed['rerank']，与故障前不同"
+  ]
+ },
+ {
+  "fault": "embed_half",
+  "title": "只返回一半向量",
+  "added": true,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "pick_fails",
+  "title": "只有产品选择失败（纯数据题）",
+  "added": false,
+  "status": "failed",
+  "workers": {
+   "database": [
+    "failed",
+    "dependency_unavailable"
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "pick_fails_both",
+  "title": "只有产品选择失败（解释加数据）",
+  "added": false,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "pick_bad_schema",
+  "title": "产品选择输出不合格式（纯数据题）",
+  "added": true,
+  "status": "no_data",
+  "workers": {
+   "database": [
+    "no_data",
+    "clarification_required"
+   ]
+  },
+  "violations": [
+   "1 如实：database 报 no_data（clarification_required）",
+   "1 如实：整体报 no_data"
+  ]
+ },
+ {
+  "fault": "pick_bad_schema_both",
+  "title": "产品选择输出不合格式（解释加数据）",
+  "added": true,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": [
+   "2 说明降级：没有提到“产品选择”"
+  ]
+ },
+ {
+  "fault": "db_lock_short",
+  "title": "数据库锁 0.5 秒后恢复",
+  "added": false,
+  "status": "completed",
+  "workers": {
+   "rag": [
+    "completed",
+    null
+   ],
+   "database": [
+    "completed",
+    null
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "db_lock",
+  "title": "数据库一直锁",
+  "added": false,
+  "status": "failed",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "failed",
+    "dependency_unavailable"
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "db_lock_infer",
+  "title": "数据库一直锁（需要推断产品）",
+  "added": false,
+  "status": "failed",
+  "workers": {
+   "database": [
+    "failed",
+    "dependency_unavailable"
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "db_truncated",
+  "title": "索引文件被截断",
+  "added": false,
+  "status": "failed",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "failed",
+    "dependency_unavailable"
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "db_corrupt",
+  "title": "索引文件损坏",
+  "added": false,
+  "status": "failed",
+  "workers": {
+   "rag": [
+    "failed",
+    "dependency_unavailable"
+   ],
+   "database": [
+    "failed",
+    "dependency_unavailable"
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "db_corrupt_infer",
+  "title": "索引文件损坏（需要推断产品）",
+  "added": false,
+  "status": "failed",
+  "workers": {
+   "database": [
+    "failed",
+    "dependency_unavailable"
+   ]
+  },
+  "violations": []
+ },
+ {
+  "fault": "client_leaves",
+  "title": "模型不返回时客户端断开",
+  "added": false,
+  "status": "cancelled",
+  "workers": {},
+  "violations": []
+ },
+ {
+  "fault": "burst",
+  "title": "模型宕机时同时来 7 个请求",
+  "added": false,
+  "status": "2×503 / 5×partial",
+  "workers": {},
+  "violations": []
+ },
+ {
+  "fault": "start_missing",
+  "title": "启动时索引不存在",
+  "added": false,
+  "status": "refused: FileNotFoundError",
+  "workers": {},
+  "violations": []
+ },
+ {
+  "fault": "start_garbage",
+  "title": "启动时索引是坏文件",
+  "added": false,
+  "status": "refused: RuntimeError",
+  "workers": {},
+  "violations": []
+ },
+ {
+  "fault": "start_truncated",
+  "title": "启动时索引被截断",
+  "added": false,
+  "status": "refused: RuntimeError",
+  "workers": {},
+  "violations": []
+ },
+ {
+  "fault": "start_incomplete",
+  "title": "启动时索引没有建完",
+  "added": false,
+  "status": "refused: ValueError",
+  "workers": {},
+  "violations": []
+ },
+ {
+  "fault": "start_altered",
+  "title": "启动时索引内容被改过",
+  "added": false,
+  "status": "refused: RuntimeError",
+  "workers": {},
+  "violations": []
+ }
+]

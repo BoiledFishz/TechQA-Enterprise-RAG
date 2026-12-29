@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -232,9 +233,13 @@ def build_workers(settings: Settings, path: Path,
         # Same model as the RAG Worker, metered against the same request budget.
         picker = ProductPicker(BudgetedModel(
             chat_model(settings, settings.model)))
-    database = DatabaseQueryWorker(path, statement_timeout=float(
-        os.getenv("CHAP12_DB_STATEMENT_TIMEOUT", "10")), picker=picker, pick_mode=mode)
-    rag = RagWorker(build_rag_agent(settings, path), timeout=limits.deadline_seconds - 5)
+    try:
+        database = DatabaseQueryWorker(path, statement_timeout=float(
+            os.getenv("CHAP12_DB_STATEMENT_TIMEOUT", "10")), picker=picker, pick_mode=mode)
+        rag = RagWorker(build_rag_agent(settings, path), timeout=limits.deadline_seconds - 5)
+    except sqlite3.DatabaseError as exc:
+        raise RuntimeError(f"the index {path} or its .dense.sqlite file is not readable ({exc}); "
+                           "rebuild it with evaluation.chap12_rebuild_indices") from exc
     return rag, database
 
 

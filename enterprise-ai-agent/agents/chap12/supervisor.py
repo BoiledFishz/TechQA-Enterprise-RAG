@@ -234,6 +234,9 @@ class Supervisor:
             return
         event("database", "replan_result", retried.status)
         if retried.status in USEFUL:
+            before = results[db_task.task_id].error
+            if before is not None and before.reason == "product_pick_failed":
+                notes.append("产品选择模型本次失败，数据部分改用回答所引用文档的产品。")
             results[db_task.task_id] = retried
         else:
             notes.append(f"复核后重新查询未成功（{retried.status}），保留原数据结果。")

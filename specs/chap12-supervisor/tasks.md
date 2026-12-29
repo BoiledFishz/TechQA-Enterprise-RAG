@@ -899,3 +899,11 @@
 ### 2026-12-28 agent-platform 合并进 main
 - Codex 复核 986a029 通过，合并后内容与之一致。
 - 合并后补上它的两项非阻塞建议（未经复核）：标记必须出现在植入内容里；`scope` 显式写成 null 也拒绝。31 条开发用例都符合。只改评测代码，不影响服务。
+
+### 2026-12-29 故障演练与请求追踪页面（分支 fault-drills）
+- 故障演练：标准见 `fault_drills.md`（b8e5908 早于实现）。29 种故障，修改前 10 种失守，修改后 0。契约 v7。
+- 追踪页面：`evaluation/chap12_trace_viewer.py` 只读存档，默认展示 `tune_real_e10_base`（150 题）与第二次真实运行的 15 题对比。逐层归因与 `layer_attribution.json` 一致，由测试核对。
+- 补存第二次真实运行的 `smoke/traces.jsonl`（原先只在用户电脑的 worktree 里）。
+
+### 2026-12-29 按 Codex 对 e2f3b9a 的复核修改（三项阻塞均属实）
+- 详见 `fault_drills.md` 第二轮。`WorkerError.reason` 取代按文案判断。追踪页面按重复次数区分同一题的多次运行。

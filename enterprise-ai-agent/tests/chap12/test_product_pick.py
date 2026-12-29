@@ -136,12 +136,20 @@ def test_invalid_or_declined_pick_falls_back_to_rule(sample_index: Path, reply: 
     assert result.payload.product_source == "inferred"  # type: ignore[union-attr]
 
 
-def test_invalid_pick_without_rule_asks_for_clarification(
-        sample_index: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    worker, _ = picking_worker(sample_index, {"choice": 42})
+@pytest.mark.parametrize(("reply", "status", "category", "reason"), [
+    ({"choice": 0}, "no_data", "clarification_required", None),  # the model's own opinion
+    *[(bad, "failed", "dependency_unavailable", "product_pick_failed") for bad in (
+        {"choice": 42}, {"choice": -1}, {"choice": "1"}, {"choice": True}, {"choice": 1.0},
+        {"choice": None}, {"unexpected": True}, {}, "not json", "[1]")]])
+def test_only_a_declined_pick_asks_the_user(
+        sample_index: Path, monkeypatch: pytest.MonkeyPatch, reply: Any, status: str,
+        category: str, reason: str | None) -> None:
+    worker, _ = picking_worker(sample_index, reply)
     monkeypatch.setattr(worker, "_infer", lambda query, ctx: (None, []))
     result, _ = run(worker, unnamed())
-    assert result.status == "no_data" and result.error.category == "clarification_required"  # type: ignore[union-attr]
+    assert result.error is not None
+    assert (result.status, result.error.category, result.error.reason) == (
+        status, category, reason)
 
 
 def test_fallback_mode_calls_model_only_when_rule_fails(

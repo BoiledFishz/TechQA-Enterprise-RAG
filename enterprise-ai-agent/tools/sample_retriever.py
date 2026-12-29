@@ -24,6 +24,7 @@ from agents.chap12.guard import withhold
 from agents.chap12.metered import CountingReranker, MeteredIndex
 from agents.chap12.rag_worker import doc_id
 from agents.chap12.scope import (
+    BRANCH_FAILURES,
     PRODUCT_SCOPE,
     DocumentScope,
     ScopedRetriever,
@@ -200,6 +201,10 @@ class SampleRetrieverTool(TechQARetrieverTool):
                 raise TimeoutError("retrieval timed out") from failures[0][1]
             raise DependencyUnavailable("retrieval failed: " + ", ".join(
                 f"{name} ({type(exc).__name__})" for name, exc in failures)) from failures[0][1]
+        outer = BRANCH_FAILURES.get()
+        if outcome.diagnostics.reranker_fallback and outer is not None:
+            # The shared pipeline logs the cause and keeps the fused order; the caller is told.
+            outer.append(("rerank", DependencyUnavailable("reranking failed")))
         parents = await self.parents.retrieve_by_chunk_ids(
             [str(r.metadata["parent_id"]) for r in outcome.results if r.metadata.get("parent_id")]
         )

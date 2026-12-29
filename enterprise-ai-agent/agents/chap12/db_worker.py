@@ -28,6 +28,8 @@ from agents.chap12.contracts import (
     WorkerResult,
 )
 from agents.chap12.metered import MeteredConnection
+from agents.chap12.product_pick import PICK_FAILED
+from models.errors import DependencyUnavailable
 
 MAX_GROUP_ROWS = 40
 # Product inference, chosen on the tune split only (evaluation/chap12_retrieval_tune.py):
@@ -204,11 +206,11 @@ class DatabaseQueryWorker:
         started = time.monotonic()
 
         def fail(status: str, category: str, message: str, retryable: bool = False,
-                 retries: int = 0) -> WorkerResult:
+                 retries: int = 0, reason: str | None = None) -> WorkerResult:
             return self._result(run_id, task_id, status, started=started, budget=budget,
                                 retries=retries, error=WorkerError.model_validate(
                                     {"category": category, "message": message,
-                                     "retryable": retryable}))
+                                     "retryable": retryable, "reason": reason}))
 
         if self.name not in ctx.allowed_workers or request.operation not in \
                 ctx.allowed_db_operations:
@@ -230,8 +232,14 @@ class DatabaseQueryWorker:
             except BudgetExhausted as exc:
                 return (fail("timeout", "timeout", "request deadline reached during inference")
                         if exc.kind == "deadline" else fail("failed", "budget_exhausted", str(exc)))
-            except sqlite3.OperationalError:
-                return fail("timeout", "timeout", "statement deadline exceeded during inference")
+            except DependencyUnavailable:
+                return fail("failed", "dependency_unavailable", PICK_FAILED, retryable=True,
+                            reason="product_pick_failed")
+            except sqlite3.DatabaseError as exc:
+                if "interrupt" in str(exc).lower():
+                    return fail("timeout", "timeout",
+                                "statement deadline exceeded during inference")
+                return fail("failed", "dependency_unavailable", "database error", retryable=True)
         if reference is None:
             # Missing input is not an execution failure: nothing publishable, ask the user.
             return fail("no_data", "clarification_required",
@@ -262,6 +270,8 @@ class DatabaseQueryWorker:
             try:
                 budget.reserve("db", self.name)
             except BudgetExhausted as exc:
+                if exc.kind == "deadline":
+                    return fail("timeout", "timeout", "request deadline reached", retries=retries)
                 return fail("failed", "budget_exhausted", str(exc), retries=retries)
             deadline = time.monotonic() + min(self.statement_timeout, budget.remaining())
             try:
@@ -344,7 +354,10 @@ class DatabaseQueryWorker:
 
     async def _resolve(self, query: str,
                        ctx: TrustedContext) -> tuple[str | None, list[str], ProductSource]:
-        """Deterministic inference and/or validated model pick, in the configured order."""
+        """Deterministic inference and/or validated model pick, in the configured order.
+
+        A failed pick is raised only if nothing else identifies the product."""
+        outage: DependencyUnavailable | None = None
         order = ("pick", "infer") if self.pick_mode == "first" else ("infer", "pick")
         for step in order:
             if step == "infer":
@@ -355,11 +368,17 @@ class DatabaseQueryWorker:
                 ranked, evidence = await asyncio.to_thread(self._candidates, query, ctx)
                 options = [(p, self.catalog.by_id[p].name) for p in ranked
                            if p in self.catalog.by_id]
-                chosen = await self.picker.pick(query, options)
+                try:
+                    chosen = await self.picker.pick(query, options)
+                except DependencyUnavailable as exc:
+                    outage = exc
+                    continue
                 # Program validation: only a listed, authorized catalogue product is accepted.
                 if chosen is not None and chosen in dict(options) and \
                         ctx.product_allowed(chosen):
                     return chosen, evidence, "model_pick"
+        if outage is not None:
+            raise outage
         return None, [], "inferred"
 
     def _allowed_hits(self, db: Any, query: str, k: int, ctx: TrustedContext) -> list[str]:

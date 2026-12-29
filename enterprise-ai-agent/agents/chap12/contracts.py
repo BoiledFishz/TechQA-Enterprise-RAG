@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-CONTRACT_VERSION = "chap12-v6"
+CONTRACT_VERSION = "chap12-v7"
 
 WorkerStatus = Literal["completed", "partial", "no_data", "permission_denied", "timeout", "failed"]
 WorkerName = Literal["rag", "database"]
@@ -99,7 +99,8 @@ class RagPayload(Strict):
     rewritten_query: str = ""
     retrieved_doc_ids: list[str] = Field(default_factory=list)
     # v5: retrieval branches ("dense", "sparse") that broke while the other one still returned
-    # candidates. Not empty = the answer or the refusal rests on incomplete retrieval.
+    # candidates; v7: also "rerank" when reranking broke and the fused order was used.
+    # Not empty = the answer or the refusal rests on incomplete retrieval.
     failed_branches: list[str] = Field(default_factory=list)
     # v6: retrieved documents withheld because their text contains instructions to a model.
     quarantined_docs: list[str] = Field(default_factory=list)
@@ -152,6 +153,8 @@ class WorkerError(Strict):
     ]
     message: str
     retryable: bool = False
+    # v7: set when a program step depends on the exact cause, so that no code compares messages.
+    reason: Literal["product_pick_failed"] | None = None
 
 
 class Usage(Strict):

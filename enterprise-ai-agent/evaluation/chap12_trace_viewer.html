@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>TechQA 请求追踪</title>
+<meta name="claude:search" content="逐题查看 TechQA 问答系统的一次请求：每篇文档在语义检索、关键词检索、融合、重排、证据、选中各步的名次，标准文档在哪一步丢失，模型怎么判断，各步花了多久。可按结果筛选、搜索题目、切换两种编排。黑白版面，标准文档用黄色高亮。又称 trace viewer、RAG 调试器。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#f3f3ef);--soft:light-dark(#5c5c57,#b4b4ac);--slab:light-dark(#ecece8,#262624);--line:light-dark(#bdbdb7,#55554f);--mark:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h1{font-size:18px;font-weight:600}h2{font-size:18px;font-weight:600;margin:36px 0 10px}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);min-height:44px;padding:0 12px;border-radius:0}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--mark);outline-offset:1px;box-shadow:0 0 0 1px var(--ink)}
+.soft{color:var(--soft);font-size:14px}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:14px max(16px,2.5vw);background:var(--slab)}
+header .seg{display:flex;flex-wrap:wrap;margin-left:auto}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:80vh}
+aside{border-right:1px solid var(--line);padding:16px}
+aside input,aside select{width:100%;margin-bottom:8px}
+#list{list-style:none;margin:4px 0 0;padding:0;max-height:calc(100vh - 230px);overflow:auto}
+#list button{width:100%;text-align:left;border:0;border-top:1px solid var(--line);padding:10px 8px;display:block;line-height:1.4;font-size:14px}
+#list b{font-weight:600}#list span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+article{padding:24px max(16px,2.5vw) 64px;max-width:1080px}
+#finding{font-size:clamp(28px,4vw,40px);font-weight:500;line-height:1.12;margin:6px 0 12px;text-wrap:balance}
+#query{max-width:68ch}.nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin:14px 0 0}#facts b{font-size:22px;font-weight:500;margin-right:6px}
+#systems{display:flex;margin-top:16px;flex-wrap:wrap}
+@media(max-width:860px){main{display:block}aside{border:0;border-bottom:1px solid var(--line);padding-bottom:8px}#list{display:none}aside.open #list{display:block;max-height:50vh}}
+@media(min-width:861px){#toggle{display:none}}
+</style>
+<header><h1>TechQA 请求追踪</h1><p class="soft">真实模型的存档记录，本机 qwen2.5 7B 选证据、14B 判断</p><div class="seg" id="sets"></div></header>
+<main><aside id="side"><label class="soft" for="search">搜索题目</label><input id="search" type="search" placeholder="例如 AMQ9776">
+<label class="soft" for="layer">结果</label><select id="layer"></select>
+<button id="toggle" aria-expanded="false">打开题目列表</button><p class="soft" id="count" aria-live="polite"></p><ul id="list"></ul></aside>
+<article><div class="nav"><button id="prev">上一题</button><button id="next">下一题</button><span class="soft" id="where"></span></div>
+<p id="finding" role="heading" aria-level="2"></p><p id="query"></p><div id="facts"></div><div id="systems"></div>
+<style>
+#plot{margin-top:26px;position:relative}#plot svg{display:block;width:100%;touch-action:pan-y}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:6px 9px;max-width:260px;display:none;z-index:2}
+#key{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:6px}#key i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:1.5px solid var(--ink)}
+.steps{list-style:none;margin:0;padding:0}.steps li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 18px;padding:12px 0;border-top:1px solid var(--line)}
+.steps b{font-weight:600}.steps p+p{margin-top:4px}mark{background:var(--mark);color:#111;padding:0 4px}
+.bar{display:grid;grid-template-columns:130px minmax(0,1fr) 76px;gap:10px;align-items:center;padding:4px 0;font-size:14px}.bar i{display:block;height:12px;background:var(--ink)}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:8px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}th{font-weight:500;color:var(--soft)}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:220px;padding-left:0}
+#answer{white-space:pre-wrap;background:var(--slab);padding:16px;overflow-wrap:anywhere}
+@media(max-width:600px){.steps li{grid-template-columns:1fr}.bar{grid-template-columns:92px minmax(0,1fr) 64px}}
+</style>
+<section id="ranks"><h2>每篇文档在各步的名次</h2><div id="plot"><svg id="chart" role="img"></svg><div id="tip"></div></div><div id="key" class="soft"></div></section>
+<section><h2>每一步做了什么</h2><ol class="steps" id="steps"></ol></section>
+<section id="timing"><h2>时间花在哪里</h2><div id="bars"></div></section>
+<section id="answers"><h2>发布的答案</h2><div id="answer"></div></section>
+<section id="docs"><h2>交给模型的文档</h2><div class="scroll"><table id="table"></table></div></section>
+<section><h2>事件记录</h2><div class="scroll"><table id="events"></table></div></section>
+<p class="soft" style="margin-top:36px" id="note"></p></article></main>
+<script src="data.js"></script>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sec=ms=>(ms/1000).toFixed(ms<9950?1:0)+' 秒',title=d=>TITLES[d]||d;
+const LAYER={'correct':'正确','failed':'运行失败或超时','L1 retrieval: not retrieved':'没检索到','L1 retrieval: fusion cut':'融合时被截掉','L2 rerank':'重排后没进前 8','L3 context':'没进入证据','L4 generation: cited other':'选了别的文档','L4 generation: refused':'有证据却拒答','L4 refusal: answered unanswerable':'该拒答却作答','L5 supervisor: withheld':'答案被核验否决','L5 supervisor: data':'数据部分错误'};
+const RULE={J1:'产品不同',J2:'错误码或问题不同',J3:'版本或平台不符',J4:'只是话题相同，没有答案'};
+const SYS={multi:'固定分派',loop:'自主循环'},TYPE={explain:'解释',data:'数据',explain_and_data:'解释加数据'};
+const STATUS={completed:'完成',partial:'部分完成',no_data:'无结果',failed:'失败',timeout:'超时',permission_denied:'无权限'};
+const STAGE={controller:'决定下一步',rewrite:'改写问题',retrieval:'检索与重排',select:'选证据（7B）',judge:'判断（14B）',product_pick:'识别产品',other_llm:'核对适用性'};
+const EVENT={planned:'制定计划',dispatched:'派出',result:'返回',merged:'合并',finding:'发现问题',replan:'重新查询',replan_result:'重查结果',started:'开始',finished:'结束',no_action:'没有选工具',duplicate_call:'重复调用，未执行',stopped:'被停止',goal_met:'结果已齐'};
+const NODE={supervisor:'Supervisor',rag:'RAG Worker',database:'DB Worker',critic:'Critic',controller:'控制模型',verifier:'核验'};
+const SOURCE={query_literal:'问题里写明',inferred:'程序推断',model_pick:'模型从候选中选',rag_citation:'取自引用的文档',explicit:'用户指定'};
+let set=RUNS[0],shown=[],task,run,hot=null;
+const bad=t=>t.runs.find(r=>!r.correct)||t.runs[0];
+function finding(t,r){const g=t.gold,l=r.layer;
+ if(r.system==='loop'&&['timeout','failed'].includes(r.status))return '自主循环没有完成';
+ if(l==='correct')return t.type==='data'?'数据查对了':t.answerable?(r.score.gold_cited?'答对了，引用的就是标准文档':'答对了'):'正确拒答，题库里没有答案';
+ if(l==='L1 retrieval: not retrieved')return '标准文档没有被检索到';
+ if(l==='L1 retrieval: fusion cut')return '标准文档检索到了，合并两路结果时被截掉';
+ if(l==='L2 rerank')return '标准文档检索到了，重排后没进前 8';
+ if(l==='L3 context')return '标准文档进了前 8，但没进入模型看到的证据';
+ if(l==='L4 generation: cited other')return '模型看到了标准文档，却选了别的';
+ if(l==='L4 generation: refused')return r.selected.length?'14B 否决了选中的证据，于是拒答':'7B 没有选中任何证据，于是拒答';
+ if(l==='L4 refusal: answered unanswerable')return '题库里没有答案，系统却作答了';
+ if(l==='L5 supervisor: data')return '解释对了，数据部分错了';
+ return LAYER[l]||l}
+function filter(keep){const q=$('search').value.trim().toLowerCase(),l=$('layer').value;
+ shown=set.tasks.filter(t=>(!q||(t.query+t.id).toLowerCase().includes(q))&&(!l||t.runs.some(r=>r.layer===l)));
+ $('count').textContent=shown.length?`${shown.length} 题`:'没有符合条件的题，换个词或选“全部结果”。';
+ $('list').innerHTML=shown.map(t=>`<li><button data-id="${esc(t.id)}"><b>${t.runs.map(r=>(t.runs.length>1?SYS[r.system]+'：':'')+esc(LAYER[r.layer]||r.layer)).join('；')}</b><span>${esc(t.query)}</span></button></li>`).join('');
+ if(shown.length&&!(keep&&shown.includes(task)))open(shown[0]);else mark()}
+function mark(){for(const b of $('list').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.id===task?.id);
+ const i=shown.indexOf(task);$('where').textContent=i<0?'':`${task.id}，第 ${i+1} / ${shown.length} 题`;$('prev').disabled=i<=0;$('next').disabled=i<0||i>=shown.length-1}
+function choose(s){set=s;for(const b of $('sets').children)b.setAttribute('aria-pressed',b.textContent===s.title);
+ const n={};s.tasks.forEach(t=>new Set(t.runs.map(r=>r.layer)).forEach(l=>n[l]=(n[l]||0)+1));
+ $('layer').innerHTML='<option value="">全部结果</option>'+Object.keys(LAYER).filter(l=>n[l]).map(l=>`<option value="${esc(l)}">${esc(LAYER[l])}（${n[l]} 题）</option>`).join('');
+ $('note').textContent=`记录：results/chap12/${s.run}，调参集。标准文档来自 TechQA 官方标注。各步归因只指出标准文档第一次丢失的位置，不代表那一步就是唯一原因。名次按篇计算，同一篇的多个段落只算一次；自主循环多次检索时，只显示最后一次。`;filter()}
+function open(t,i=0){task=t;run=t.runs[i];mark();show()}
+function show(){const t=task,r=run,sel=new Set(r.selected),chosen=new Set(r.evidence.filter(e=>sel.has(e[0])).map(e=>e[1]));
+ $('finding').textContent=finding(t,r);$('query').textContent=t.query;
+ $('facts').innerHTML=[[sec(r.ms),'总耗时'],[r.llm,'次模型调用'],[r.tokens.toLocaleString('zh-CN'),'token'],[STATUS[r.status]||r.status,TYPE[t.type]+'题']].map(([a,b])=>`<span><b>${esc(a)}</b><span class="soft">${esc(b)}</span></span>`).join('');
+ $('systems').innerHTML=t.runs.length<2?'':t.runs.map((x,i)=>`<button data-i="${i}" data-s="${x.system}" aria-pressed="${x===r}">${SYS[x.system]}${x.repeat>1?`第 ${x.repeat} 次`:''}，${x.correct?'对':'错'}，${sec(x.ms)}</button>`).join('');
+ const has=r.ranks.fusion.length>0;$('ranks').hidden=$('docs').hidden=!has;if(has){draw();table(t,r,chosen)}
+ const steps=[],doc=d=>(d===t.gold?`<mark>${esc(title(d))}</mark>`:esc(title(d)));
+ if(r.rewritten!=null){steps.push(['改写问题',r.fallback?'改写没有通过检查或模型出错，直接用原问题。':r.rewritten.replace(/\s+/g,' ').trim()===t.query?'改写后与原问题相同。':`改写为：${esc(r.rewritten)}`]);
+ if(has){const at=(k,n)=>{const i=r.ranks[k].indexOf(t.gold);return i<0?`${n}没找到`:`${n}第 ${i+1}`};
+ steps.push(['检索与重排',`语义检索 ${r.ranks.dense.length} 篇，关键词检索 ${r.ranks.sparse.length} 篇，合并后取前 30 段，重排后交出 ${r.returned.length} 篇。`+(t.gold?`<p>标准文档 <mark>${esc(title(t.gold))}</mark>：${at('dense','语义')}，${at('sparse','关键词')}，${at('fusion','合并后')}，${at('rerank','重排后')}。</p>`:'<p>这道题在题库里没有标准答案。</p>')])}
+ steps.push(['选证据（7B）',r.evidence.length?(sel.size?`从 ${r.evidence.length} 段证据里选了 ${sel.size} 段：`+[...chosen].map(doc).join('；'):`看了 ${r.evidence.length} 段证据，一段都没选。`):'没有证据达到相关度门槛。']);
+ if(r.judge)steps.push(['判断（14B）',`${r.judge.decision==='ABSTAIN'?'全部否决，拒答。':'通过。'}`+Object.entries(r.judge.rejected).map(([s,j])=>`<p>否决 ${esc(s)}：${esc(RULE[j]||j)}（${esc(j)}）</p>`).join('')+`<p class="soft">它理解的问题：${esc(r.judge.asked)}</p>`])}
+ if(r.data_status){const d=r.data;steps.push(['查数据库',`${STATUS[r.data_status]||esc(r.data_status)}。`+(d?`产品 ${esc(d.product)}（${esc(SOURCE[d.source]||d.source)}）${d.count!=null?`，共 ${d.count} 篇`:''}。`+(d.rows.length?`<p class="soft">${d.rows.map(x=>esc(TITLES[x[0]]||x[1])).join('<br>')}</p>`:''):'')])}
+ steps.push(['合并结果',`整体状态：${STATUS[r.status]||esc(r.status)}。${r.correct?'按标准答案判为正确。':'按标准答案判为错误。'}`]);
+ $('steps').innerHTML=steps.map(([a,b])=>`<li><b>${a}</b><div>${b}</div></li>`).join('');
+ const ms=Object.entries(r.stage_ms).filter(x=>x[1]>=50).sort((a,b)=>b[1]-a[1]);$('timing').hidden=!ms.length;
+ const most=Math.max(1,...t.runs.flatMap(x=>Object.values(x.stage_ms)));
+ $('bars').innerHTML=ms.map(([k,v])=>`<div class="bar"><span>${esc(STAGE[k]||k)}</span><i style="width:${Math.max(.4,v/most*100)}%"></i><span>${sec(v)}</span></div>`).join('');
+ $('answers').hidden=!r.answer;$('answer').textContent=r.answer.replace(/(?:^[ \t*]*\n)+/gm,'\n').trim()+(r.answer.length>=900?'…':'');
+ $('events').innerHTML='<tr><th>步骤</th><th>时间</th></tr>'+r.events.map(e=>`<tr><td>${esc(NODE[e[1]]||e[1])}：${esc(EVENT[e[2]]||e[2])}${e[3]?`<span class="soft"> ${esc(STATUS[e[3]]||e[3])}</span>`:''}</td><td>${sec(e[0])}</td></tr>`).join('')}
+function columns(r){const uniq=a=>[...new Set(a)],sel=new Set(r.selected);
+ return [['语义',r.ranks.dense],['关键词',r.ranks.sparse],['合并',r.ranks.fusion],['重排',r.ranks.rerank],['前 8',r.returned.map(x=>x[0])],['证据',uniq(r.evidence.map(e=>e[1]))],['选中',uniq(r.evidence.filter(e=>sel.has(e[0])).map(e=>e[1]))],['发布',uniq(r.cited)]]}
+function draw(){const svg=$('chart'),r=run,g=task.gold,W=svg.clientWidth;if(!W||$('ranks').hidden)return;
+ const cols=columns(r),rows=Math.max(...cols.map(c=>c[1].length)),small=W<520,step=small?11:14,top=34,L=small?28:30,H=top+rows*step+14,x=i=>L+14+i*(W-L-44)/(cols.length-1),y=k=>top+k*step+6;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';svg.setAttribute('aria-label',finding(task,r)+'。各步名次见下方表格。');
+ const chosen=new Set(cols[6][1]),all=new Set(cols.flatMap(c=>c[1])),path=d=>{let s='',last=null;cols.forEach((c,i)=>{const k=c[1].indexOf(d);if(k<0)return;
+  if(i===1&&last)s+=seg(last,[2,cols[2][1].indexOf(d)]);if(last&&!(i===1))s+=(i===2&&last[0]===0&&cols[1][1].indexOf(d)>=0)?'':seg(last,[i,k]);last=[i,k]});return s};
+ const seg=([a,b],[c,d])=>{if(d<0)return '';const m=(x(a)+x(c))/2;return `M${x(a)} ${y(b)}C${m} ${y(b)} ${m} ${y(d)} ${x(c)} ${y(d)}`};
+ const line=(d,c,w,o=1)=>`<path d="${path(d)}" fill="none" stroke="${c}" stroke-width="${w}" opacity="${o}" stroke-linecap="round"/>`;
+ let out=cols.map((c,i)=>`<text x="${x(i)}" y="16" text-anchor="middle" font-size="${small?12:14}" fill="var(--ink)">${c[0]}</text>`).join('');
+ for(const k of [1,10,20,30])if(k<=rows)out+=`<text x="${L-10}" y="${y(k-1)+4}" text-anchor="end" font-size="12" fill="var(--soft)">${k}</text>`;
+ for(const d of all)if(d!==g&&!chosen.has(d)&&d!==hot)out+=line(d,'var(--line)',1,.55);
+ for(const d of chosen)if(d!==g)out+=line(d,'var(--ink)',2);
+ if(g&&all.has(g))out+=line(g,'var(--mark)',9)+line(g,'light-dark(#111,#1a1a19)',2);
+ if(hot&&hot!==g&&!chosen.has(hot))out+=line(hot,'var(--ink)',1.5);
+ cols.forEach((c,i)=>c[1].forEach((d,k)=>{const G=d===g,C=chosen.has(d)||d===hot;out+=`<circle data-d="${esc(d)}" cx="${x(i)}" cy="${y(k)}" r="${G?(small?5.5:7):C?4.5:3}" fill="${G?'var(--mark)':C?'var(--ink)':'var(--line)'}" stroke="${G?'light-dark(#111,#f3f3ef)':'var(--bg)'}" stroke-width="1.5"/>`}));
+ if(g){let at=-1;cols.forEach((c,i)=>{if(c[1].includes(g))at=i});if(at>=0&&at<7&&!r.correct){const k=cols[at][1].indexOf(g),t='到此为止',X=x(at)+12;out+=`<rect x="${X-3}" y="${y(k)-10}" width="62" height="20" fill="var(--bg)"/><text x="${X}" y="${y(k)+5}" font-size="13" font-weight="600" fill="var(--ink)">${t}</text>`}}
+ svg.innerHTML=out;
+ $('key').innerHTML=(g?`<span><i style="background:var(--mark)"></i>标准文档${all.has(g)?'':'（各步都没有出现）'}</span>`:'')+(chosen.size?'<span><i style="background:var(--ink)"></i>模型选中的文档</span>':'')+'<span>纵向是名次，1 在最上面；指向或点按圆点看标题</span>'}
+function table(t,r,chosen){const at=(k,d)=>{const i=r.ranks[k].indexOf(d);return i<0?'—':i+1},rows=r.returned.map(x=>[...x]);
+ if(t.gold&&!rows.some(x=>x[0]===t.gold))rows.push([t.gold,null,null]);
+ $('table').innerHTML='<tr><th>文档</th><th>语义</th><th>关键词</th><th>合并</th><th>重排</th><th>相关度</th></tr>'+rows.map(([d,s])=>`<tr><td>${d===t.gold?`<mark>${esc(title(d))}</mark>`:esc(title(d))}<br><span class="soft">${esc(d)}${chosen.has(d)?'，被选中':''}${s==null?'，标准文档，没有交给模型':''}</span></td>${['dense','sparse','fusion','rerank'].map(k=>`<td>${at(k,d)}</td>`).join('')}<td>${s==null?'—':s.toFixed(3)}</td></tr>`).join('')}
+function point(e){const box=$('plot').getBoundingClientRect(),X=e.clientX-box.left,Y=e.clientY-box.top;let best=null,b=22;
+ for(const c of $('chart').querySelectorAll('circle')){const d=Math.hypot(+c.getAttribute('cx')-X,+c.getAttribute('cy')-Y);if(d<b){b=d;best=c}}
+ const d=best?.dataset.d||null,tip=$('tip');if(d!==hot){hot=d;draw()}
+ if(!d){tip.style.display='none';return}
+ tip.textContent=title(d)+(d===task.gold?'（标准文档）':'');tip.style.display='block';tip.style.left=Math.max(0,Math.min(X+14,box.width-tip.offsetWidth))+'px';tip.style.top=Y+16+'px'}
+$('plot').addEventListener('pointermove',point);$('plot').addEventListener('pointerdown',point);$('plot').addEventListener('pointerleave',()=>{hot=null;$('tip').style.display='none';draw()});
+$('sets').innerHTML=RUNS.map(s=>`<button>${esc(s.title)}</button>`).join('');
+$('sets').addEventListener('click',e=>{const i=[...$('sets').children].indexOf(e.target.closest('button'));if(i>=0)choose(RUNS[i])});
+$('search').addEventListener('input',()=>filter(true));$('layer').addEventListener('change',()=>filter());
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(b){open(shown.find(t=>t.id===b.dataset.id));list(false);scrollTo({top:innerWidth<861?$('finding').offsetTop-80:0})}});
+$('systems').addEventListener('click',e=>{const b=e.target.closest('button');if(b)open(task,+b.dataset.i)});
+const list=on=>{$('side').classList.toggle('open',on);$('toggle').setAttribute('aria-expanded',on);$('toggle').textContent=on?'收起题目列表':'打开题目列表'};
+$('toggle').addEventListener('click',()=>list(!$('side').classList.contains('open')));
+const go=n=>{const t=shown[shown.indexOf(task)+n];if(t)open(t)};$('prev').addEventListener('click',()=>go(-1));$('next').addEventListener('click',()=>go(1));
+const ro=new ResizeObserver(()=>draw());ro.observe($('plot'));
+choose(RUNS[0]);const first=set.tasks.find(t=>t.runs[0].layer==='L2 rerank');if(first)open(first);
+}</script></body></html>

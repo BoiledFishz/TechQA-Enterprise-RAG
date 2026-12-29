@@ -8,6 +8,8 @@ additionally records the counts in the active request budget.
 
 from __future__ import annotations
 
+import ssl
+from functools import cache
 from typing import Any
 
 import httpx
@@ -15,6 +17,13 @@ import httpx
 from agents.chap12.budget import CURRENT
 from models.errors import DependencyUnavailable
 from models.providers import OllamaStructuredModel
+
+
+@cache
+def ssl_context() -> ssl.SSLContext:
+    """httpx's default context, loaded once: a new client per call would read the certificate
+    store each time (about 0.3 s on the Windows machine, 4 to 6 calls per request)."""
+    return httpx.create_ssl_context()
 
 
 def output_budget(prompt: str) -> int:
@@ -41,7 +50,8 @@ class TokenMeteredOllamaModel(OllamaStructuredModel):
 
     async def generate(self, prompt: str, schema: dict[str, Any]) -> str:
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
+            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport,
+                                         verify=ssl_context()) as client:
                 response = await client.post(
                     self.base_url.rstrip("/") + "/api/chat",
                     json={
