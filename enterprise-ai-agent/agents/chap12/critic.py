@@ -18,7 +18,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from agents.chap12.contracts import DbPayload, RagPayload, WorkerResult
-from agents.chap12.product_pick import PICK_FAILED
 
 MAX_REPLANS = 1
 REPLACEABLE = {"inferred", "model_pick"}
@@ -61,7 +60,7 @@ def review(rag: WorkerResult | None, db: WorkerResult | None,
     payload = db.payload if isinstance(db.payload, DbPayload) else None
     unresolved = db.error is not None and (
         (db.status == "no_data" and db.error.category == "clarification_required")
-        or db.error.message == PICK_FAILED)  # the database itself works
+        or db.error.reason == "product_pick_failed")  # the database itself works
     products = cited_products(cited)
     if not products:
         return out

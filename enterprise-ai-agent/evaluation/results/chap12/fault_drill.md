@@ -2,7 +2,9 @@
 
 标准见 `specs/chap12-supervisor/fault_drills.md`。模型服务是假的，检验程序在故障下的行为，不代表真实 Ollama 会这样出错。生成：`python -m evaluation.chap12_fault_drill`。
 
-29 种故障，29 种全部达标，0 种失守。
+33 种故障，33 种全部达标，0 种失守。
+
+标“补充”的故障不在事先登记的清单里，是 Codex 复核后加的。
 
 | 故障 | 整体状态 | 各部分 | 失守 |
 | --- | --- | --- | --- |
@@ -20,16 +22,20 @@
 | 判断输出被截断 | partial | rag failed（dependency_unavailable）；database completed | — |
 | 只有向量失败 | completed | rag completed；database completed | — |
 | 向量含无效值 | completed | rag completed；database completed | — |
+| 向量长度不对，其余向量已在缓存（补充） | completed | rag completed；database completed | — |
+| 只返回一半向量（补充） | completed | rag completed；database completed | — |
 | 只有产品选择失败（纯数据题） | failed | database failed（dependency_unavailable） | — |
 | 只有产品选择失败（解释加数据） | completed | rag completed；database completed | — |
+| 产品选择输出不合格式（纯数据题）（补充） | failed | database failed（dependency_unavailable） | — |
+| 产品选择输出不合格式（解释加数据）（补充） | completed | rag completed；database completed | — |
 | 数据库锁 0.5 秒后恢复 | completed | rag completed；database completed | — |
-| 数据库一直锁 | timeout | rag timeout（timeout）；database timeout（timeout） | — |
+| 数据库一直锁 | failed | rag failed（dependency_unavailable）；database failed（dependency_unavailable） | — |
 | 数据库一直锁（需要推断产品） | failed | database failed（dependency_unavailable） | — |
 | 索引文件被截断 | failed | rag failed（dependency_unavailable）；database failed（dependency_unavailable） | — |
 | 索引文件损坏 | failed | rag failed（dependency_unavailable）；database failed（dependency_unavailable） | — |
 | 索引文件损坏（需要推断产品） | failed | database failed（dependency_unavailable） | — |
 | 模型不返回时客户端断开 | cancelled | — | — |
-| 模型宕机时同时来 7 个请求 | partial | — | — |
+| 模型宕机时同时来 7 个请求 | 2×503 / 5×partial | — | — |
 | 启动时索引不存在 | refused: FileNotFoundError | — | — |
 | 启动时索引是坏文件 | refused: RuntimeError | — | — |
 | 启动时索引被截断 | refused: RuntimeError | — | — |

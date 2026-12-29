@@ -76,7 +76,8 @@ def build(name: str, title: str) -> dict[str, Any]:
     folder = RESULTS / name
     gold = {g["task_id"]: g for g in lines(HERE / "chap12/tune/mixed_gold.jsonl")}
     tasks = {t["task_id"]: t for t in lines(HERE / "chap12/tune/mixed_tasks.jsonl")}
-    traces = {(t["task_id"], t["system"]): t for t in lines(folder / "traces.jsonl")}
+    traces = {(t["task_id"], t["system"], t.get("repeat", 1)): t
+              for t in lines(folder / "traces.jsonl")}
     out: dict[str, dict[str, Any]] = {}
     for run in lines(folder / "runs.jsonl"):
         task, answer = tasks[run["task_id"]], gold[run["task_id"]]
@@ -84,9 +85,11 @@ def build(name: str, title: str) -> dict[str, Any]:
             "id": run["task_id"], "type": run["type"], "query": " ".join(task["query"].split()),
             "gold": answer.get("document") if answer.get("answerable") == "Y" else None,
             "answerable": {"Y": True, "N": False}.get(answer.get("answerable")), "runs": []})
-        entry["runs"].append(compact(run, traces[run["task_id"], run["system"]], answer))
+        repeat = run.get("repeat", 1)
+        entry["runs"].append(compact(run, traces[run["task_id"], run["system"], repeat], answer)
+                             | {"repeat": repeat})
     for entry in out.values():
-        entry["runs"].sort(key=lambda r: r["system"] != "multi")  # the default first
+        entry["runs"].sort(key=lambda r: (r["system"] != "multi", r["repeat"]))  # the default first
     return {"title": title, "run": name, "tasks": list(out.values())}
 
 

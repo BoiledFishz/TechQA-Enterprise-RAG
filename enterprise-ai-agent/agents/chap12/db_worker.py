@@ -206,11 +206,11 @@ class DatabaseQueryWorker:
         started = time.monotonic()
 
         def fail(status: str, category: str, message: str, retryable: bool = False,
-                 retries: int = 0) -> WorkerResult:
+                 retries: int = 0, reason: str | None = None) -> WorkerResult:
             return self._result(run_id, task_id, status, started=started, budget=budget,
                                 retries=retries, error=WorkerError.model_validate(
                                     {"category": category, "message": message,
-                                     "retryable": retryable}))
+                                     "retryable": retryable, "reason": reason}))
 
         if self.name not in ctx.allowed_workers or request.operation not in \
                 ctx.allowed_db_operations:
@@ -233,7 +233,8 @@ class DatabaseQueryWorker:
                 return (fail("timeout", "timeout", "request deadline reached during inference")
                         if exc.kind == "deadline" else fail("failed", "budget_exhausted", str(exc)))
             except DependencyUnavailable:
-                return fail("failed", "dependency_unavailable", PICK_FAILED, retryable=True)
+                return fail("failed", "dependency_unavailable", PICK_FAILED, retryable=True,
+                            reason="product_pick_failed")
             except sqlite3.DatabaseError as exc:
                 if "interrupt" in str(exc).lower():
                     return fail("timeout", "timeout",

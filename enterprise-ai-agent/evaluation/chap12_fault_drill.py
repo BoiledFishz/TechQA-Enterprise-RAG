@@ -9,7 +9,7 @@ server that answers like Ollama and can break one kind of call at a time. So thi
 program behaves under a fault, not that Ollama or a GPU fails in this way.
 
 Each fault runs on one service instance: healthy request, fault, faulty request, repaired,
-healthy request again. fault_drill_before.* is the same drill on the service as it was at commit
+healthy request twice. fault_drill_before.* is the same drill on the service as it was at commit
 b8e5908, before anything was fixed. Exit code 0 when every criterion holds, else 1.
 """
 
@@ -29,7 +29,7 @@ import tempfile
 import time
 from collections import Counter
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -45,12 +45,14 @@ from api.chap12_main import create_app
 from models.settings import Settings
 
 RESULTS = Path(__file__).resolve().parent / "results/chap12"
-DEADLINE, RAG_TIMEOUT, GRACE = 3.0, 2.0, 1.0
+DEADLINE, RAG_TIMEOUT, GRACE = 5.0, 4.0, 1.0
+VECTOR = 16  # length of the stand-in's embeddings
 TOKEN = "drill"
 OOM = "model requires more system memory (9.9 GiB) than is available (1.2 GiB)"
 CHAT = ("rewrite", "select", "review", "judge", "pick")
 ALL = (*CHAT, "embed")
-HONEST = {"dependency_unavailable", "invalid_evidence", "timeout"}
+DOWN, LATE, INVALID = "dependency_unavailable", "timeout", "invalid_evidence"
+NOT_ASKED = {"queue_full"}  # reasons a request may be turned away for while the service is busy
 
 
 class FakeOllama:
@@ -148,22 +150,28 @@ def broken(fault: str, stage: str, body: dict[str, Any]) -> tuple[int, str]:
         return answer(stage, body, '{"unexpected": true}')
     if fault == "cut_off":
         return answer(stage, body, '{"asked": "a f', done_reason="length")
+    if fault == "short":  # a well-formed answer of another length, as from another model
+        return 200, json.dumps({"embeddings": [v[:VECTOR // 2] for v in map(vector,
+                                                                            body["input"])]})
+    if fault == "half":
+        return 200, json.dumps({"embeddings": [vector(t) for t in body["input"][::2]]})
     if fault == "nan":
-        return 200, json.dumps({"embeddings": [[math.nan] * 16 for _ in body["input"]]})
+        return 200, json.dumps({"embeddings": [[math.nan] * VECTOR for _ in body["input"]]})
     return answer(stage, body)  # "drop": the caller sends half of it
 
 
 def vector(text: str) -> list[float]:
-    out = [0.0] * 16
+    out = [0.0] * VECTOR
     for word in re.findall(r"\w+", text.lower()):
-        out[hashlib.sha256(word.encode()).digest()[0] % 16] += 1.0
+        out[hashlib.sha256(word.encode()).digest()[0] % VECTOR] += 1.0
     return out
 
 
 @dataclass(frozen=True)
 class Fault:
-    """`failed`: Workers that cannot finish. `notes`: what the limitations must mention when the
-    service answers in spite of the fault. Neither: the fault must not be visible at all."""
+    """`failed`: Workers that cannot finish, and `category` what they must report. `notes`: what
+    the limitations must mention when the service answers in spite of the fault. Neither: the
+    fault must not be visible at all. Every other Worker must end as it does without the fault."""
     name: str
     title: str
     inject: Callable[[Drill], Any]
@@ -171,6 +179,10 @@ class Fault:
     notes: tuple[str, ...] = ()
     question: str = "named"
     goal: str = "explain_and_data"
+    category: tuple[str, ...] = (DOWN,)
+    branches: tuple[str, ...] = ()  # exactly these in failed_branches
+    cache: str = "empty"  # "partial": only the question's vector is missing
+    added: bool = False  # not in the list registered before the first run
 
 
 class Drill:
@@ -185,6 +197,7 @@ class Drill:
         rag = supervisor.workers["rag"]
         rag.timeout = RAG_TIMEOUT
         self.reranker = rag.agent.retriever.pipeline.reranker
+        self.reranker.dimension = VECTOR
         self.reranker.cache = index.with_name("rerank_cache.sqlite")  # never the real cache
         ctx = TrustedContext.model_validate({
             "subject_id": "drill", "tenant_id": "drill", "allowed_workers": ["rag", "database"],
@@ -202,6 +215,14 @@ class Drill:
             reply = await client.post("/v1/chap12/analyze", json={"query": question, "goal": goal},
                                       headers={"Authorization": f"Bearer {TOKEN}"})
         return reply.status_code, reply.json(), time.monotonic() - started
+
+    def forget(self, part: str) -> None:
+        """Without this the faulty request would find every vector in the cache."""
+        if part == "empty":
+            self.reranker.cache.unlink(missing_ok=True)
+            return
+        with closing(sqlite3.connect(self.reranker.cache)) as db, db:
+            db.execute("DELETE FROM embeddings WHERE rowid = (SELECT min(rowid) FROM embeddings)")
 
     def leftovers(self) -> list[str]:
         gate = self.app.state.admission
@@ -274,9 +295,11 @@ def damaged(kind: str) -> Callable[[Drill], Any]:
 
 
 FAULTS = [
-    Fault("model_down", "模型服务连接被拒", model_down, failed=("rag",)),
+    Fault("model_down", "模型服务连接被拒", model_down, failed=("rag",),
+          category=(DOWN, LATE)),  # Windows takes about 2 s to refuse a connection
     Fault("model_oom", "模型服务 500（显存不足）", model_fault("oom", *ALL), failed=("rag",)),
-    Fault("model_hang", "模型服务一直不返回", model_fault("hang", *ALL), failed=("rag",)),
+    Fault("model_hang", "模型服务一直不返回", model_fault("hang", *ALL), failed=("rag",),
+          category=(LATE,)),
     Fault("model_drop", "响应中途断开", model_fault("drop", *ALL), failed=("rag",)),
     Fault("model_not_json", "返回的不是 JSON", model_fault("not_json", *ALL), failed=("rag",)),
     Fault("rewrite_fails", "只有改写失败", model_fault("oom", "rewrite"), notes=("改写",)),
@@ -284,20 +307,33 @@ FAULTS = [
     Fault("judge_fails", "只有判断失败", model_fault("oom", "judge"), failed=("rag",)),
     Fault("judge_missing", "判断模型不存在（404）", model_fault("missing", "judge"),
           failed=("rag",)),
-    Fault("judge_hang", "判断一直不返回", model_fault("hang", "judge"), failed=("rag",)),
+    Fault("judge_hang", "判断一直不返回", model_fault("hang", "judge"), failed=("rag",),
+          category=(LATE,)),
     Fault("judge_bad_schema", "判断输出不合格式", model_fault("bad_schema", "judge"),
-          failed=("rag",)),
+          failed=("rag",), category=(INVALID,)),
     Fault("judge_cut_off", "判断输出被截断", model_fault("cut_off", "judge"), failed=("rag",)),
-    Fault("embed_fails", "只有向量失败", model_fault("oom", "embed"), notes=("重排",)),
-    Fault("embed_nan", "向量含无效值", model_fault("nan", "embed"), notes=("重排",)),
+    Fault("embed_fails", "只有向量失败", model_fault("oom", "embed"), notes=("重排",),
+          branches=("rerank",)),
+    Fault("embed_nan", "向量含无效值", model_fault("nan", "embed"), notes=("重排",),
+          branches=("rerank",)),
+    Fault("embed_length", "向量长度不对，其余向量已在缓存", model_fault("short", "embed"),
+          notes=("重排",), branches=("rerank",), cache="partial", added=True),
+    Fault("embed_half", "只返回一半向量", model_fault("half", "embed"), notes=("重排",),
+          branches=("rerank",), added=True),
     Fault("pick_fails", "只有产品选择失败（纯数据题）", model_fault("oom", "pick"),
           failed=("database",), question="unnamed", goal="data"),
     Fault("pick_fails_both", "只有产品选择失败（解释加数据）", model_fault("oom", "pick"),
           notes=("产品选择",), question="unnamed"),
+    Fault("pick_bad_schema", "产品选择输出不合格式（纯数据题）",
+          model_fault("bad_schema", "pick"), failed=("database",), question="unnamed",
+          goal="data", added=True),
+    Fault("pick_bad_schema_both", "产品选择输出不合格式（解释加数据）",
+          model_fault("bad_schema", "pick"), notes=("产品选择",), question="unnamed", added=True),
     Fault("db_lock_short", "数据库锁 0.5 秒后恢复", locked(0.5)),
-    Fault("db_lock", "数据库一直锁", locked(None), failed=("rag", "database")),
+    Fault("db_lock", "数据库一直锁", locked(None), failed=("rag", "database"),
+          category=(DOWN, LATE)),
     Fault("db_lock_infer", "数据库一直锁（需要推断产品）", locked(None), failed=("database",),
-          question="inferred", goal="data"),
+          question="inferred", goal="data", category=(DOWN, LATE)),
     Fault("db_truncated", "索引文件被截断", damaged("truncate"), failed=("rag", "database")),
     Fault("db_corrupt", "索引文件损坏", damaged("corrupt"), failed=("rag", "database")),
     Fault("db_corrupt_infer", "索引文件损坏（需要推断产品）", damaged("corrupt"),
@@ -307,68 +343,118 @@ FAULTS = [
 
 # --- criteria ---------------------------------------------------------------------------------
 
+def branches(body: dict[str, Any]) -> list[str]:
+    return [b for r in body.get("worker_results", []) for b in
+            (r.get("payload") or {}).get("failed_branches", [])]
+
+
+def outcomes(body: dict[str, Any]) -> dict[str, tuple[str, str | None]]:
+    return {r["worker"]: (r["status"], (r["error"] or {}).get("category"))
+            for r in body.get("worker_results", [])}
+
+
 def essence(body: dict[str, Any]) -> dict[str, Any]:
     return {k: body.get(k) for k in ("status", "answer", "citations", "data_result",
-                                     "limitations", "clarification")}
+                                     "limitations", "clarification")} | {
+        "workers": outcomes(body), "branches": branches(body)}
 
 
-def secrets(d: Drill) -> list[str]:
-    return [d.ollama.url, str(d.ollama.port), str(d.index), str(d.index.parent), d.index.name,
-            OOM, "system memory", "Traceback", "proxy error", "malformed", "disk image"]
+def strings(value: Any) -> set[str]:
+    if isinstance(value, dict):
+        return set().union(*map(strings, value.keys()), *map(strings, value.values()))
+    if isinstance(value, list):
+        return set().union(*map(strings, value))
+    return {value} if isinstance(value, str) else set()
+
+
+# On decoded strings: in JSON text the backslashes of a Windows path are doubled.
+LEAKS = re.compile(r"traceback|system memory|proxy error|malformed|disk image|not a database"
+                   r"|\w+error\(|https?://127\.|127\.0\.0\.1|localhost:\d", re.IGNORECASE)
+
+
+def leaks(d: Drill, healthy: dict[str, Any], body: dict[str, Any]) -> list[str]:
+    """Internal text in any field that the healthy response did not contain."""
+    folders = {str(p) for p in d.index.parents if len(p.parts) > 1}
+    paths = {x.casefold() for f in folders for x in (f, f.replace("\\", "/"))}
+    out = []
+    for text in sorted(strings(body) - strings(healthy)):
+        found = LEAKS.search(text)
+        if found:
+            out.append(f"5 泄露：{found[0]!r}")
+        if d.index.name in text or any(p in text.casefold() for p in paths):
+            out.append("5 泄露：文件路径")
+    return list(dict.fromkeys(out))
 
 
 def violations(fault: Fault, d: Drill, healthy: dict[str, Any], code: int, body: dict[str, Any],
-               seconds: float, after: dict[str, Any]) -> list[str]:
-    out = []
+               seconds: float | None) -> list[str]:
+    """Criteria 1 to 5 for one faulty response. `seconds` None: timed by the caller."""
     if code != 200:
         return [f"1 如实：HTTP {code}"]
-    results = {r["worker"]: r for r in body["worker_results"]}
-    for worker in fault.failed:
-        r = results[worker]
-        category = (r["error"] or {}).get("category")
-        if r["status"] not in {"failed", "timeout"}:
-            out.append(f"1 如实：{worker} 报 {r['status']}（{category or '无错误'}）")
-        elif category not in HONEST:
-            out.append(f"3 归类：{worker} 报 {category}")
-        elif (r["status"] == "timeout") != (category == "timeout"):
-            out.append(f"3 归类：{worker} 状态 {r['status']} 与类别 {category} 不符")
-    if fault.failed and body["status"] not in {"failed", "timeout", "partial"}:
+    out = []
+    now, normal = outcomes(body), outcomes(healthy)
+    if set(now) != set(normal):
+        out.append("1 如实：缺少某一部分的结果")
+    for worker, (status, category) in now.items():
+        if worker not in fault.failed:
+            if (status, category) != normal.get(worker):
+                out.append(f"1 如实：没有受影响的 {worker} 报 {status}（{category or '无错误'}）")
+        elif status not in {"failed", "timeout"}:
+            out.append(f"1 如实：{worker} 报 {status}（{category or '无错误'}）")
+        elif category not in fault.category or (status == "timeout") != (category == LATE):
+            out.append(f"3 归类：{worker} 报 {status}（{category}）")
+    usable = any(s == "completed" for s, _ in now.values())
+    allowed = {"completed"} if not fault.failed else {"partial"} if usable else \
+        {"failed", "timeout"}
+    if body["status"] not in allowed:
         out.append(f"1 如实：整体报 {body['status']}")
     if body.get("clarification"):
         out.append("1 如实：让用户补充信息")
     # Only what the healthy answer did not already say counts as a note about the fault.
     text = "\n".join(x for x in body["limitations"] if x not in healthy["limitations"])
     out += [f"2 说明降级：没有提到“{n}”" for n in fault.notes if n not in text]
+    if sorted(branches(body)) != sorted(fault.branches):
+        out.append(f"2 说明降级：failed_branches 是 {branches(body)}")
     if not fault.failed and not fault.notes and essence(body) != essence(healthy):
         out.append("1 如实：短暂故障改变了结果")
-    if seconds > DEADLINE + GRACE:
+    if seconds is not None and seconds > DEADLINE + GRACE:
         out.append(f"4 按时：用了 {seconds:.1f} 秒")
-    raw = json.dumps(body, ensure_ascii=False)
-    out += [f"5 泄露：{s}" for s in ("地址或路径",) if any(x in raw for x in secrets(d)[:5])]
-    out += [f"5 泄露：异常原文 {s!r}" for s in secrets(d)[5:] if s in raw]
-    if essence(after) != essence(healthy):
-        out.append(f"6 恢复：之后报 {after.get('status')}，与故障前不同")
+    return out + leaks(d, healthy, body)
+
+
+async def recovers(d: Drill, healthy: dict[str, Any], question: str, goal: str) -> list[str]:
+    """Criteria 6 and 7, after the repair. Twice: a damaged cache shows on every later request."""
+    out = []
+    for n in (1, 2):
+        code, body, _ = await d.ask(question, goal)
+        if code != 200 or essence(body) != essence(healthy):
+            out.append(f"6 恢复：之后第 {n} 次报 {body.get('status', code)}"
+                       f"{branches(body) or ''}，与故障前不同")
     return out + [f"7 资源：{x}" for x in d.leftovers()]
 
 
+async def before(d: Drill, question: str, goal: str) -> dict[str, Any]:
+    code, body, _ = await d.ask(question, goal)
+    if code != 200 or body["status"] != "completed" or branches(body):
+        raise RuntimeError(f"the request before the fault is {code} {outcomes(body)}")
+    return body
+
+
 async def one(fault: Fault, d: Drill, question: str) -> dict[str, Any]:
-    code, healthy, _ = await d.ask(question, fault.goal)
-    if code != 200 or healthy["status"] != "completed":
-        raise RuntimeError(f"{fault.name}: the healthy request is {code} {healthy.get('status')}")
-    d.reranker.cache.unlink(missing_ok=True)  # else no embedding call would be made
+    healthy = await before(d, question, fault.goal)
+    d.forget(fault.cache)
     async with fault.inject(d):
         code, body, seconds = await d.ask(question, fault.goal)
-    _, after, _ = await d.ask(question, fault.goal)
-    found = violations(fault, d, healthy, code, body, seconds, after)
-    return {"fault": fault.name, "title": fault.title, "status": body.get("status"),
-            "workers": {r["worker"]: [r["status"], (r["error"] or {}).get("category")]
-                        for r in body.get("worker_results", [])}, "violations": found}
+    found = violations(fault, d, healthy, code, body, seconds)
+    found += await recovers(d, healthy, question, fault.goal)
+    return {"fault": fault.name, "title": fault.title, "added": fault.added,
+            "status": body.get("status"), "workers": outcomes(body), "violations": found}
 
 
 async def client_leaves(d: Drill, question: str) -> dict[str, Any]:
     """The client disconnects while the model hangs; driven at ASGI level."""
-    _, healthy, _ = await d.ask(question, "explain_and_data")
-    d.reranker.cache.unlink(missing_ok=True)
+    healthy = await before(d, question, "explain_and_data")
+    d.forget("empty")
     d.ollama.faults = dict.fromkeys(ALL, "hang")
     body = json.dumps({"query": question, "goal": "explain_and_data"}).encode()
     first = True
@@ -379,54 +465,73 @@ async def client_leaves(d: Drill, question: str) -> dict[str, Any]:
             first = False
             return {"type": "http.request", "body": body, "more_body": False}
         await asyncio.sleep(0.5)
+        nonlocal left, calls
+        if not left:  # counted from here: the clean-up inside the app is part of the check
+            left, calls = time.monotonic(), sum(d.ollama.calls.values())
         return {"type": "http.disconnect"}
 
     async def send(_: dict[str, Any]) -> None:
         return
 
-    before, abandoned = sum(d.ollama.calls.values()), d.ollama.abandoned
-    started = time.monotonic()
+    left, calls = 0.0, 0
+    earlier, abandoned = sum(d.ollama.calls.values()), d.ollama.abandoned
     await d.app({"type": "http", "method": "POST", "path": "/v1/chap12/analyze",
                  "raw_path": b"/v1/chap12/analyze", "query_string": b"", "root_path": "",
                  "scheme": "http", "http_version": "1.1", "server": ("drill", 80),
                  "client": ("drill", 1), "headers": [
                      (b"authorization", f"Bearer {TOKEN}".encode()),
                      (b"content-type", b"application/json")]}, receive, send)
-    seconds = time.monotonic() - started
+    seconds = time.monotonic() - left
     found = [f"7 资源：{x}" for x in d.leftovers()]
-    if seconds > 0.5 + GRACE:
+    if seconds > GRACE:
         found.append(f"4 按时：断开后 {seconds:.1f} 秒才停")
-    calls = sum(d.ollama.calls.values())
     await asyncio.sleep(0.3)
-    if calls == before or d.ollama.abandoned == abandoned:
+    if calls == earlier or d.ollama.abandoned == abandoned:
         found.append("7 资源：没有中止正在进行的模型调用")
     if sum(d.ollama.calls.values()) != calls:
         found.append("7 资源：断开后仍有新的模型调用")
     d.ollama.faults = {}
-    _, after, _ = await d.ask(question, "explain_and_data")
-    if essence(after) != essence(healthy):
-        found.append("6 恢复：与故障前不同")
-    return {"fault": "client_leaves", "title": "模型不返回时客户端断开", "status": "cancelled",
+    found += await recovers(d, healthy, question, "explain_and_data")
+    return {"fault": "client_leaves", "title": "模型不返回时客户端断开", "added": False,
+            "status": "cancelled",
             "workers": {}, "violations": found}
 
 
 async def burst(d: Drill, question: str) -> dict[str, Any]:
     """Seven requests at once while the model service is down; one place and a queue of four."""
-    _, healthy, _ = await d.ask(question, "explain_and_data")
-    d.reranker.cache.unlink(missing_ok=True)
+    healthy = await before(d, question, "explain_and_data")
+    d.forget("empty")
     async with model_down(d):
         replies = await asyncio.gather(*(d.ask(question, "explain_and_data") for _ in range(7)))
-    _, after, _ = await d.ask(question, "explain_and_data")
-    codes = Counter(code for code, _, _ in replies)
-    found = [f"7 资源：{x}" for x in d.leftovers()]
-    if codes != {200: 5, 503: 2}:
-        found.append(f"1 如实：HTTP 状态 {dict(codes)}")
-    if any(b["status"] not in {"failed", "partial", "timeout"} for c, b, _ in replies if c == 200):
-        found.append("1 如实：有请求没有报告故障")
-    if essence(after) != essence(healthy):
-        found.append("6 恢复：与故障前不同")
-    return {"fault": "burst_while_down", "title": "模型宕机时同时来 7 个请求", "status": "partial",
-            "workers": {}, "violations": found}
+    down = next(f for f in FAULTS if f.name == "model_down")
+    return {"fault": "burst", "title": "模型宕机时同时来 7 个请求", "added": False,
+            "status": " / ".join(f"{n}×{k}" for k, n in sorted(Counter(
+                str(b.get("status", code)) for code, b, _ in replies).items())),
+            "workers": {}, "violations": judge_burst(down, d, healthy, replies)
+            + await recovers(d, healthy, question, "explain_and_data")}
+
+
+def judge_burst(down: Fault, d: Drill, healthy: dict[str, Any],
+                replies: list[tuple[int, dict[str, Any], float]]) -> list[str]:
+    """Every reply on its own: five are served one after another, two are turned away at once."""
+    out = []
+    served = sorted((r for r in replies if r[0] == 200), key=lambda r: r[2])
+    refused = [r for r in replies if r[0] != 200]
+    if (len(served), len(refused)) != (5, 2):
+        out.append(f"1 如实：{len(served)} 个被处理，{len(refused)} 个被拒绝")
+    for place, (code, body, seconds) in enumerate(served, 1):
+        out += violations(down, d, healthy, code, body, None)
+        # Its own deadline starts when its turn comes; the wait before is bounded by the others.
+        if body["usage"]["elapsed_ms"] > (DEADLINE + GRACE) * 1000 \
+                or seconds > place * (DEADLINE + GRACE):
+            out.append(f"4 按时：第 {place} 个用了 {seconds:.1f} 秒")
+    for code, body, seconds in refused:
+        if code != 503 or body.get("reason") not in NOT_ASKED:
+            out.append(f"1 如实：被拒绝的请求报 {code}（{body.get('reason')}）")
+        if seconds > GRACE:
+            out.append(f"4 按时：{seconds:.1f} 秒后才拒绝")
+        out += leaks(d, healthy, body)
+    return list(dict.fromkeys(out))
 
 
 def startup(work: Path, good: Path, ollama: FakeOllama) -> list[dict[str, Any]]:
@@ -464,7 +569,7 @@ def startup(work: Path, good: Path, ollama: FakeOllama) -> list[dict[str, Any]]:
             status = f"refused: {type(exc).__name__}"
             if "index" not in str(exc).lower():
                 found.append(f"启动：没说清原因（{exc}）")
-        out.append({"fault": name, "title": title, "status": status, "workers": {},
+        out.append({"fault": name, "title": title, "added": False, "status": status, "workers": {},
                     "violations": found})
     return out
 
@@ -506,9 +611,14 @@ def questions(service: GuardedService) -> dict[str, str]:
     return out
 
 
+NAMES = [*(f.name for f in FAULTS), "client_leaves", "burst", "startup"]
+
+
 async def drill(work: Path, only: str | None = None) -> list[dict[str, Any]]:
     from rag.techqa.data import documents
 
+    if only is not None and only not in NAMES:
+        raise ValueError(f"unknown fault; one of {', '.join(NAMES)}")
     ollama = FakeOllama()
     await ollama.start()
     good = work / "sample.sqlite"
@@ -550,11 +660,13 @@ def markdown(rows: list[dict[str, Any]]) -> str:
           "检验程序在故障下的行为，不代表真实 Ollama 会这样出错。"
           "生成：`python -m evaluation.chap12_fault_drill`。", "",
           f"{len(rows)} 种故障，{fine} 种全部达标，{len(bad)} 种失守。", "",
+          "标“补充”的故障不在事先登记的清单里，是 Codex 复核后加的。", "",
           "| 故障 | 整体状态 | 各部分 | 失守 |", "| --- | --- | --- | --- |"]
     for r in rows:
         parts = "；".join(f"{w} {s}" + (f"（{c}）" if c else "") for w, (s, c) in
                          r["workers"].items())
-        md.append(f"| {r['title']} | {r['status']} | {parts or '—'} | "
+        title = r["title"] + ("（补充）" if r["added"] else "")
+        md.append(f"| {title} | {r['status']} | {parts or '—'} | "
                   f"{'<br>'.join(r['violations']) or '—'} |")
     return "\n".join(md) + "\n"
 
@@ -563,7 +675,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fault drills for the Chap12 service")
     parser.add_argument("--output", type=Path, default=RESULTS)
     parser.add_argument("--name", default="fault_drill", help="file name of the report")
-    parser.add_argument("--only", default=None)
+    parser.add_argument("--only", choices=NAMES, default=None)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="chap12-drill-", ignore_cleanup_errors=True) as folder:
         rows = asyncio.run(drill(Path(folder), args.only))

@@ -7,7 +7,6 @@ The current budget/worker travel in ContextVars so shared, already-built Project
 
 from __future__ import annotations
 
-import math
 import threading
 import time
 from collections.abc import Iterator
@@ -208,11 +207,5 @@ class BudgetedEmbedder:
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         charge("embedding")
-        self.last_batch_size = len(texts)
         result: list[list[float]] = await self.inner.embed_documents(texts)
-        # Checked here because the reranker caches what it gets: one bad vector would break every
-        # later request with the same text.
-        if len({len(v) for v in result}) > 1 or not all(
-                v and all(math.isfinite(x) for x in v) for v in result):
-            raise ValueError("the embedding service returned unusable vectors")
         return result

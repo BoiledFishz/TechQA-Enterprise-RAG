@@ -94,11 +94,11 @@ function choose(s){set=s;for(const b of $('sets').children)b.setAttribute('aria-
  const n={};s.tasks.forEach(t=>new Set(t.runs.map(r=>r.layer)).forEach(l=>n[l]=(n[l]||0)+1));
  $('layer').innerHTML='<option value="">全部结果</option>'+Object.keys(LAYER).filter(l=>n[l]).map(l=>`<option value="${esc(l)}">${esc(LAYER[l])}（${n[l]} 题）</option>`).join('');
  $('note').textContent=`记录：results/chap12/${s.run}，调参集。标准文档来自 TechQA 官方标注。各步归因只指出标准文档第一次丢失的位置，不代表那一步就是唯一原因。名次按篇计算，同一篇的多个段落只算一次；自主循环多次检索时，只显示最后一次。`;filter()}
-function open(t,system){task=t;run=t.runs.find(r=>r.system===system)||t.runs[0];mark();show()}
+function open(t,i=0){task=t;run=t.runs[i];mark();show()}
 function show(){const t=task,r=run,sel=new Set(r.selected),chosen=new Set(r.evidence.filter(e=>sel.has(e[0])).map(e=>e[1]));
  $('finding').textContent=finding(t,r);$('query').textContent=t.query;
  $('facts').innerHTML=[[sec(r.ms),'总耗时'],[r.llm,'次模型调用'],[r.tokens.toLocaleString('zh-CN'),'token'],[STATUS[r.status]||r.status,TYPE[t.type]+'题']].map(([a,b])=>`<span><b>${esc(a)}</b><span class="soft">${esc(b)}</span></span>`).join('');
- $('systems').innerHTML=t.runs.length<2?'':t.runs.map(x=>`<button data-s="${x.system}" aria-pressed="${x===r}">${SYS[x.system]}，${x.correct?'对':'错'}，${sec(x.ms)}</button>`).join('');
+ $('systems').innerHTML=t.runs.length<2?'':t.runs.map((x,i)=>`<button data-i="${i}" data-s="${x.system}" aria-pressed="${x===r}">${SYS[x.system]}${x.repeat>1?`第 ${x.repeat} 次`:''}，${x.correct?'对':'错'}，${sec(x.ms)}</button>`).join('');
  const has=r.ranks.fusion.length>0;$('ranks').hidden=$('docs').hidden=!has;if(has){draw();table(t,r,chosen)}
  const steps=[],doc=d=>(d===t.gold?`<mark>${esc(title(d))}</mark>`:esc(title(d)));
  if(r.rewritten!=null){steps.push(['改写问题',r.fallback?'改写没有通过检查或模型出错，直接用原问题。':r.rewritten.replace(/\s+/g,' ').trim()===t.query?'改写后与原问题相同。':`改写为：${esc(r.rewritten)}`]);
@@ -146,7 +146,7 @@ $('sets').innerHTML=RUNS.map(s=>`<button>${esc(s.title)}</button>`).join('');
 $('sets').addEventListener('click',e=>{const i=[...$('sets').children].indexOf(e.target.closest('button'));if(i>=0)choose(RUNS[i])});
 $('search').addEventListener('input',()=>filter(true));$('layer').addEventListener('change',()=>filter());
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(b){open(shown.find(t=>t.id===b.dataset.id));list(false);scrollTo({top:innerWidth<861?$('finding').offsetTop-80:0})}});
-$('systems').addEventListener('click',e=>{const b=e.target.closest('button');if(b)open(task,b.dataset.s)});
+$('systems').addEventListener('click',e=>{const b=e.target.closest('button');if(b)open(task,+b.dataset.i)});
 const list=on=>{$('side').classList.toggle('open',on);$('toggle').setAttribute('aria-expanded',on);$('toggle').textContent=on?'收起题目列表':'打开题目列表'};
 $('toggle').addEventListener('click',()=>list(!$('side').classList.contains('open')));
 const go=n=>{const t=shown[shown.indexOf(task)+n];if(t)open(t)};$('prev').addEventListener('click',()=>go(-1));$('next').addEventListener('click',()=>go(1));

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
 import math
 import sqlite3
 import time
 from collections import Counter
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from typing import Any
 
 from rag.techqa.index import TechQAIndex, tokens
 from rag.techqa.retrieval import TechQAReranker
 
 from agents.chap12.budget import CURRENT, charge, deadline_remaining
+
+LOGGER = logging.getLogger(__name__)
 
 
 class MeteredConnection:
@@ -68,22 +73,66 @@ class MeteredIndex(TechQAIndex):
         return " OR ".join('"' + term + '"' for term in chosen)
 
 
+# Vector length of the embedding models in use. A length is a property of the model, so a vector of
+# another length is damage, whether it comes from the service or from the cache.
+DIMENSIONS = {"nomic-embed-text": 768}
+
+
+def usable(vector: Any, dimension: int | None) -> bool:
+    return (isinstance(vector, list) and bool(vector)
+            and (dimension is None or len(vector) == dimension)
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+                    for x in vector) and any(vector))
+
+
 class CountingReranker(TechQAReranker):
-    """Separates nomic embedding cache hits (no call) from misses (charged in the embedder)."""
+    """The Project 1 reranker with its cache checked on both sides, and cache hits counted.
+
+    Same table and keys as Project 1. A damaged cached vector is fetched again and replaced; a
+    damaged new vector fails the call before anything is written, so the pipeline falls back to
+    the fused order for this request only."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.dimension = DIMENSIONS.get(str(self.embedder.model).split(":")[0])
 
     async def embeddings(self, texts: list[str]) -> list[list[float]]:
-        before = 0
+        self.cache.parent.mkdir(parents=True, exist_ok=True)
+        keys = [hashlib.sha256((self.embedder.model + ":v1:" + t).encode()).hexdigest()
+                for t in texts]
+        found: dict[str, list[float]] = {}
+        with closing(sqlite3.connect(self.cache)) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS embeddings (key TEXT PRIMARY KEY, vector TEXT)")
+            for key in dict.fromkeys(keys):
+                row = db.execute("SELECT vector FROM embeddings WHERE key=?", (key,)).fetchone()
+                vector = _parsed(row[0]) if row else None
+                if usable(vector, self.dimension):
+                    found[key] = vector  # type: ignore[assignment]
+                elif row:
+                    LOGGER.warning("Damaged vector in the rerank cache; fetching it again")
+        # A model whose length is unknown: at least one length within the request.
+        lengths = Counter(len(v) for v in found.values())
+        dimension = self.dimension or (lengths.most_common(1)[0][0] if lengths else None)
+        found = {k: v for k, v in found.items() if usable(v, dimension)}
+        missing = [key for key in dict.fromkeys(keys) if key not in found]
+        if missing:
+            vectors = await self.embedder.embed_documents([texts[keys.index(k)] for k in missing])
+            dimension = dimension or len(vectors[0])
+            if len(vectors) != len(missing) or not all(usable(v, dimension) for v in vectors):
+                raise ValueError("the embedding service returned unusable vectors")
+            found.update(zip(missing, vectors, strict=True))
+            with closing(sqlite3.connect(self.cache)) as db:
+                db.executemany("INSERT OR REPLACE INTO embeddings VALUES (?,?)",
+                               [(k, json.dumps(found[k])) for k in missing])
+                db.commit()
         active = CURRENT.get()
         if active is not None:
-            before = active[0].used["embedding"]
-        result: list[list[float]] = await super().embeddings(texts)
-        if active is not None:
-            misses_requested = active[0].used["embedding"] - before
-            # One miss request covers all uncached texts; texts not sent are cache hits.
-            sent = 0 if misses_requested == 0 else _last_batch_size(self)
-            active[0].record_cache_hits(len(texts) - sent)
-        return result
+            active[0].record_cache_hits(len(texts) - len(missing))
+        return [found[key] for key in keys]
 
 
-def _last_batch_size(reranker: Any) -> int:
-    return int(getattr(reranker.embedder, "last_batch_size", 0))
+def _parsed(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None

@@ -153,6 +153,8 @@ class WorkerError(Strict):
     ]
     message: str
     retryable: bool = False
+    # v7: set when a program step depends on the exact cause, so that no code compares messages.
+    reason: Literal["product_pick_failed"] | None = None
 
 
 class Usage(Strict):

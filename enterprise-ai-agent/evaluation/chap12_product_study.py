@@ -35,6 +35,7 @@ from rag.techqa.data import ROOT
 
 from agents.chap12.contracts import TrustedContext
 from agents.chap12.db_worker import DatabaseQueryWorker
+from models.errors import DependencyUnavailable
 
 HERE = Path(__file__).resolve().parent / "chap12" / "tune"
 DEPTHS = (5, 10, 20)
@@ -105,6 +106,8 @@ async def pick_study(worker: DatabaseQueryWorker, ctx: TrustedContext,
                 picked = await asyncio.wait_for(picker.pick(query, options), timeout=90)
             except TimeoutError:
                 picker.errors += 1
+                picked = None
+            except DependencyUnavailable:  # counted by the picker
                 picked = None
         print(f"pick {len(scored) + 1}: {row['task_id']} -> {picked}", flush=True)
         inferred = row["product"]  # rule result (None when unresolved)
