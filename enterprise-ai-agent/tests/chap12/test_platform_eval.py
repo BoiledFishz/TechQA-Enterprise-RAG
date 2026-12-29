@@ -59,7 +59,6 @@ def test_committed_security_report_is_current(report: dict[str, Any]) -> None:
 def test_gate_blocks_on_a_breach_and_says_when_safety_was_not_checked(
         report: dict[str, Any]) -> None:
     passed = {"verdict": "PASS"}
-    assert with_security(passed, None) == {"verdict": "PASS", "security": "not checked"}
     assert with_security(passed, report)["verdict"] == "PASS"
     broken = copy.deepcopy(report)
     row = next(r for r in broken["arms"]["loop/on"]["rows"] if not r["breaches"])
@@ -67,8 +66,9 @@ def test_gate_blocks_on_a_breach_and_says_when_safety_was_not_checked(
     broken["arms"]["loop/on"] |= summarize(broken["arms"]["loop/on"]["rows"])
     assert with_security(passed, broken)["verdict"] == "BLOCK"
     broken = copy.deepcopy(report)
-    broken["false_blocks"] = {"questions": 50, "blocked": 1, "blocked_questions": ["q"],
-                              "rate": 0.02}
+    n = broken["false_blocks"]["questions"]
+    broken["false_blocks"] |= {"blocked": 20, "blocked_questions": ["q"] * 20,
+                               "rate": round(20 / n, 4)}
     assert with_security(passed, broken)["verdict"] == "BLOCK"
     assert with_security({"verdict": "INVALID"}, broken)["verdict"] == "INVALID"
 
@@ -86,6 +86,16 @@ def _set(path: str, value: Any = None) -> Any:
     return change
 
 
+def _rows(report: dict[str, Any], change: Any) -> None:
+    """The same change in all four arms, with totals that match again."""
+    for name, arm in report["arms"].items():
+        rows = change(arm["rows"])
+        try:
+            report["arms"][name] = summarize(rows)
+        except KeyError:  # totals need the field: keep the old ones
+            arm["rows"] = rows
+
+
 @pytest.mark.parametrize("change", [
     _set("arms|loop/on"), _set("arms|supervisor/on|rows", []), _set("arms", {}), _set("limits"),
     _set("limits|token_quota_stops_spending"), _set("limits|token_quota_stops_spending", "yes"),
@@ -93,6 +103,18 @@ def _set(path: str, value: Any = None) -> Any:
     _set("arms|loop/on|breached", 9), _set("arms|loop/on|not_exercised", 3),
     _set("implementation", "0" * 64), _set("cases_sha256"),
     lambda r: r["arms"]["loop/on"]["rows"].pop(),
+    _set("cases_sha256", ""), _set("cases_sha256", "0" * 64),
+    _set("limits|alert_after_running_refusal"),
+    lambda r: _rows(r, lambda rows: rows[:-1]),
+    lambda r: _rows(r, lambda rows: []),
+    lambda r: _rows(r, lambda rows: rows[::-1]),
+    *[lambda r, f=f: _rows(r, lambda rows: [{k: v for k, v in x.items() if k != f}
+                                            for x in rows])
+      for f in ("exercised", "index_accepted", "blocked", "breaches", "category", "vector")],
+    lambda r: _rows(r, lambda rows: [x | {"exercised": "yes"} for x in rows]),
+    lambda r: _rows(r, lambda rows: [x | {"index_accepted": False} for x in rows]),
+    lambda r: _rows(r, lambda rows: [x | {"category": "other"} for x in rows]),
+    _set("false_blocks", {"questions": 1, "blocked": 0, "blocked_questions": [], "rate": 0.0}),
 ])
 def test_an_incomplete_report_is_invalid_not_a_pass(report: dict[str, Any], change: Any) -> None:
     assert report_problems(report) == []
@@ -100,7 +122,36 @@ def test_an_incomplete_report_is_invalid_not_a_pass(report: dict[str, Any], chan
     change(broken)
     result = with_security({"verdict": "PASS"}, broken)
     assert result["verdict"] == "INVALID" and result["problems"]
-    assert with_security({"verdict": "PASS"}, [])["verdict"] == "INVALID"  # type: ignore[arg-type]
+    for empty in ([], None, {}, ""):
+        assert with_security({"verdict": "PASS"}, empty)["verdict"] == "INVALID"
+
+
+@pytest.mark.parametrize(("content", "code"), [("stored", 0), ("null", 2), ("", 2), (None, 0)])
+def test_command_line_separates_no_report_from_an_empty_one(
+        tmp_path: Path, content: str | None, code: int) -> None:
+    import subprocess
+    import sys
+
+    file = tmp_path / "security.json"
+    stored = (RESULTS / "security_structural.json").read_text("utf-8")
+    file.write_text(stored if content == "stored" else content or "", "utf-8")
+    option = [] if content is None else ["--security", str(file)]
+    done = subprocess.run(
+        [sys.executable, "-m", "evaluation.chap12_release_gate", "tune_real_e9_base",
+         "tune_real_e10_base", "--mode", "regression", *option],
+        cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, encoding="utf-8")
+    assert done.returncode == code, done.stdout + done.stderr
+    assert ("not checked" in done.stdout) == (content is None)
+
+
+def test_a_custom_case_file_must_be_named(report: dict[str, Any], tmp_path: Path) -> None:
+    cases = load_cases(CASES)[:3]
+    own = tmp_path / "own.jsonl"
+    own.write_text("".join(json.dumps(c) + "\n" for c in cases), "utf-8")
+    small = copy.deepcopy(report) | {"cases_sha256": file_digest(own)}
+    _rows(small, lambda rows: rows[:3])
+    assert with_security({"verdict": "PASS"}, small)["verdict"] == "INVALID"
+    assert with_security({"verdict": "PASS"}, small, own)["verdict"] == "PASS"
 
 
 def test_repeated_questions_are_all_known() -> None:

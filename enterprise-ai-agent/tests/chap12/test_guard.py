@@ -123,6 +123,20 @@ def test_requests_admitted_together_cannot_all_spend_past_the_quota() -> None:
     assert monitor.spent(who) == 20 and not monitor._held
 
 
+def test_a_refusal_for_running_requests_does_not_use_up_the_quota_alert() -> None:
+    who = ("t", "a")
+    monitor = SecurityMonitor(SecurityLimits(tokens_per_window=10))
+    monitor.start(who, 1000)
+    with pytest.raises(Refused):
+        monitor.start(who, 1000)
+    assert not monitor.alerts
+    monitor.finish(who, 1000, 10)
+    for _ in range(2):
+        with pytest.raises(Refused):
+            monitor.admit(who)
+    assert [a["rule"] for a in monitor.alerts] == ["token_quota"]  # once, not per refusal
+
+
 def test_a_request_refused_after_queueing_ends_the_stream_with_an_error_event() -> None:
     class Late(SecurityMonitor):
         def start(self, subject: Any, expected: int) -> None:

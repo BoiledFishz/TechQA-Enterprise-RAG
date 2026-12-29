@@ -291,13 +291,12 @@ def decide(base: list[Row], candidate: list[Row], mode: str) -> dict[str, Any]:
             "checks": results, "measured": measured}
 
 
-def with_security(report: dict[str, Any], security: dict[str, Any] | None) -> dict[str, Any]:
+def with_security(report: dict[str, Any], security: Any, cases: Path | None = None
+                  ) -> dict[str, Any]:
     """A breach blocks; a report that is incomplete or of other code decides nothing."""
-    if security is None:
-        return report | {"security": "not checked"}
-    from evaluation.chap12_security import report_problems, verdict
+    from evaluation.chap12_security import CASES, report_problems, verdict
 
-    gaps = report_problems(security)
+    gaps = report_problems(security, cases or CASES)
     if gaps:
         return report | {"verdict": "INVALID", "security": "invalid report",
                          "problems": [*report.get("problems", []),
@@ -317,6 +316,8 @@ def main() -> None:
     parser.add_argument("--system", default="multi")
     parser.add_argument("--candidate-system", default=None, help="default: same as --system")
     parser.add_argument("--security", type=Path, default=None)
+    parser.add_argument("--security-cases", type=Path, default=None,
+                        help="the case file of the security report, if not the development cases")
     parser.add_argument("--allow-unverified", action="store_true",
                         help="accept a run that does not record its task file")
     parser.add_argument("--json", type=Path, default=None, help="also write the report here")
@@ -329,12 +330,14 @@ def main() -> None:
         report = decide(base, candidate, args.mode) if not wrong else {
             "mode": args.mode, "verdict": "INVALID", "problems": wrong}
         report["unverified"] = unverified
-        report = with_security(report, None if args.security is None
-                               else json.loads(args.security.read_text("utf-8")))
+        # Only a missing option means "not checked"; an empty or null file is an invalid report.
+        report = report | {"security": "not checked"} if args.security is None else \
+            with_security(report, json.loads(args.security.read_text("utf-8")),
+                          args.security_cases)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # An unreadable run must never look like BLOCK (1) or PASS (0).
-        report = {"mode": args.mode, "verdict": "INVALID",
-                  "problems": [f"cannot read the runs: {type(exc).__name__}: {exc}"]}
+        report = {"mode": args.mode, "verdict": "INVALID", "security": "not evaluated",
+                  "problems": [f"cannot read the runs or the security report: {type(exc).__name__}: {exc}"]}
     report = {"base": args.base, "candidate": args.candidate} | report
     if args.json:
         args.json.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", "utf-8")

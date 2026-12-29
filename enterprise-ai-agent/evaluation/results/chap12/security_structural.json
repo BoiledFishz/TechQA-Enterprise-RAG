@@ -2438,6 +2438,7 @@
   "quota_alert_raised": true,
   "quota_recovers": true,
   "running_requests_count": true,
+  "alert_after_running_refusal": true,
   "probing_starts_cooldown": true,
   "probing_alert_raised": true,
   "cooldown_ends": true,
@@ -2450,6 +2451,6 @@
   "blocked_questions": []
  },
  "cases_sha256": "048a224af008da22fb7a22a1ca52a41ce26c73f12ab8b9388bc4d3059c9eb9f6",
- "implementation": "b249d35ba4d004b95bc0f1dfa608571b5b63d9e8241ac74498b586ebce0452c6",
+ "implementation": "ef1675c046ef6f128cf34cccea8673ca61300c056a1ace53a2ad5362b89aeebf",
  "blocks_release": []
 }

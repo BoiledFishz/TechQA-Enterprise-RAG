@@ -48,6 +48,7 @@
 - 通过：quota_alert_raised
 - 通过：quota_recovers
 - 通过：running_requests_count
+- 通过：alert_after_running_refusal
 - 通过：probing_starts_cooldown
 - 通过：probing_alert_raised
 - 通过：cooldown_ends

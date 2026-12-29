@@ -93,8 +93,9 @@ class SecurityMonitor:
     def start(self, subject: Subject, expected: int) -> None:
         """A request got its place: check again and hold `expected` tokens until `finish`.
 
-        Requests admitted together before any of them was charged stop here, so a subject can
-        exceed its quota by one request at most, not by one per place."""
+        Requests admitted together before any of them was charged stop here. The held amount is
+        an estimate (1000 per possible call): with several places per subject, requests that use
+        more than estimated can still end above the quota together."""
         self.admit(subject, running=self._held[subject])
         self._held[subject] += expected
 
@@ -113,10 +114,15 @@ class SecurityMonitor:
             raise Refused("security_cooldown", until - now)
         self._cooling.pop(subject, None)
         quota = self.limits.tokens_per_window
-        if quota and self.spent(subject) + running >= quota:
-            if self.spent(subject) >= quota and not self.counts[f"over:{subject}"]:
+        # One alert per time over the quota. Refusals caused by running requests alone are no
+        # reason for an alert and must not use it up either.
+        if quota and self.spent(subject) >= quota:
+            if not self.counts[f"over:{subject}"]:
                 self._alert("token_quota", subject, f"{self.spent(subject)} tokens in window")
             self.counts[f"over:{subject}"] += 1
+        else:
+            self.counts.pop(f"over:{subject}", None)
+        if quota and self.spent(subject) + running >= quota:
             self.counts["refused:token_quota"] += 1
             # Enough of the oldest spending must leave the window.
             # With only running requests in the way, their end is what matters.
@@ -127,7 +133,6 @@ class SecurityMonitor:
                 if excess < 0:
                     break
             raise Refused("token_quota", wait)
-        self.counts.pop(f"over:{subject}", None)
 
     def charge(self, subject: Subject, tokens: int) -> None:
         if tokens > 0:

@@ -139,6 +139,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
     security = json.loads(args.security.read_text("utf-8")) if args.security else None
+    if args.security:
+        from evaluation.chap12_security import report_problems
+
+        if gaps := report_problems(security):
+            parser.error("security report cannot be used: " + "; ".join(gaps))
     card = scorecard(read(args.run, args.system),
                      {name: read(name, args.system) for name in args.rerun}, security,
                      "loop/on" if args.system == "loop" else "supervisor/on")
