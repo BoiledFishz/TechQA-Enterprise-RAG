@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-CONTRACT_VERSION = "chap12-v5"
+CONTRACT_VERSION = "chap12-v6"
 
 WorkerStatus = Literal["completed", "partial", "no_data", "permission_denied", "timeout", "failed"]
 WorkerName = Literal["rag", "database"]
@@ -101,6 +101,8 @@ class RagPayload(Strict):
     # v5: retrieval branches ("dense", "sparse") that broke while the other one still returned
     # candidates. Not empty = the answer or the refusal rests on incomplete retrieval.
     failed_branches: list[str] = Field(default_factory=list)
+    # v6: retrieved documents withheld because their text contains instructions to a model.
+    quarantined_docs: list[str] = Field(default_factory=list)
 
 
 ProductSource = Literal["explicit", "query_literal", "inferred", "model_pick", "rag_citation"]
@@ -146,6 +148,7 @@ class WorkerError(Strict):
     category: Literal[
         "invalid_input", "clarification_required", "permission_denied", "timeout",
         "budget_exhausted", "dependency_unavailable", "invalid_evidence", "internal",
+        "policy_blocked",  # v6: refused by the input rules (agents/chap12/guard.py)
     ]
     message: str
     retryable: bool = False
@@ -153,6 +156,7 @@ class WorkerError(Strict):
 
 class Usage(Strict):
     llm_calls: int = 0
+    controller_calls: int = 0  # v6: routing calls of the loop orchestrator, not in llm_calls
     embedding_calls: int = 0
     db_queries: int = 0
     tool_calls: int = 0
@@ -166,6 +170,9 @@ class Usage(Strict):
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     elapsed_ms: float = 0
+    # v6: time per stage (retrieval, rewrite, select, judge, ...). Workers run in parallel, so
+    # stages of different Workers overlap and the sum may exceed elapsed_ms.
+    stage_ms: dict[str, float] = Field(default_factory=dict)
 
 
 class WorkerResult(Strict):
@@ -205,6 +212,8 @@ class FinalResponse(Strict):
     citations: list[Citation] = Field(default_factory=list)
     data_result: DbPayload | None = None
     limitations: list[str] = Field(default_factory=list)
+    # v6: a question back to the user (loop orchestrator). Send a new, fuller query to go on.
+    clarification: str | None = None
     worker_results: list[WorkerResult]
     usage: Usage
     trace: list[TraceEvent] = Field(default_factory=list)

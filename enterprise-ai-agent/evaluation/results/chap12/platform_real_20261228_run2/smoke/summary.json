@@ -1,0 +1,1103 @@
+{
+ "split": "tune",
+ "profile": "ollama",
+ "model": "qwen2.5:7b",
+ "reranker": {
+  "p1_single": "nomic",
+  "single/multi": "nomic"
+ },
+ "gap_gate_env": null,
+ "repeats": 1,
+ "limit_per_type": 5,
+ "types": "all",
+ "critic": "off",
+ "env": {
+  "CHAP12_RERANKER": null,
+  "CHAP12_RERANK_PRIOR": null,
+  "CHAP12_CANDIDATE_K": null,
+  "CHAP12_SELECTOR_MODEL": null,
+  "CHAP12_JUDGE_MODEL": null,
+  "CHAP12_SELECT_FALLBACK": null,
+  "CHAP12_EVIDENCE_ORDER": null,
+  "CHAP12_JUDGE_PROMPT": null,
+  "CHAP12_EXPLAIN_REFUSAL": null,
+  "CHAP12_DEADLINE_SECONDS": null,
+  "CHAP12_OPENROUTER_RETRIES": null,
+  "CHAP12_OPENROUTER_TIMEOUT": null,
+  "CHAP12_ORACLE": null,
+  "CHAP12_CONTROLLER_MODEL": null,
+  "CHAP12_CONTROLLER_PROMPT": null,
+  "CHAP12_SINGLE_SHOW_GOAL": null,
+  "CHAP12_SINGLE_MAX_TOOL_CALLS": null,
+  "CHAP12_CONTROLLER_DEADLINE_SECONDS": null,
+  "CHAP12_GUARD": null,
+  "CHAP12_LOOP_MAX_TURNS": null
+ },
+ "configuration": {
+  "multi": {
+   "fingerprint": "4d627088abf6",
+   "settings": {
+    "profile": "ollama",
+    "orchestrator": "supervisor",
+    "guard": "g1",
+    "limits": {
+     "deadline_seconds": 150.0,
+     "max_llm_calls": 8,
+     "max_embedding_calls": 4,
+     "max_db_queries": 4,
+     "max_tool_calls": 4,
+     "max_sql_statements": 400,
+     "max_local_compute": 16
+    },
+    "critic": true,
+    "verifier": {
+     "mode": "off",
+     "minimum": null,
+     "model": null
+    },
+    "rag": {
+     "timeout_seconds": 145.0,
+     "top_k": 8,
+     "rewriter": "LLMRewriter",
+     "rewrite_model": {
+      "name": "qwen2.5:7b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     },
+     "selector": "JudgedSelector",
+     "select_model": {
+      "name": "qwen2.5:7b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     },
+     "controlled": false,
+     "judge_model": {
+      "name": "qwen2.5:14b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     },
+     "judge_prompt": "v1",
+     "fallback_model": null,
+     "explain_refusal": false,
+     "compressor": "ContextCompressor",
+     "max_context_tokens": 2400,
+     "max_sources": 8,
+     "min_relevance": 0.2,
+     "model_selects_evidence": true,
+     "retrieval": {
+      "tool": "SampleRetrieverTool",
+      "mode": "hybrid",
+      "reranker": "CountingReranker",
+      "calibration": "nomic",
+      "order": "CountingReranker",
+      "order_model": null,
+      "embedding_model": "nomic-embed-text",
+      "semantic": true,
+      "weights": [
+       0.5,
+       0.3,
+       0.2
+      ],
+      "prior": "bm25",
+      "candidate_k": 30,
+      "rerank_k": 20,
+      "final_k": 20,
+      "rrf": 60,
+      "reranker_timeout_seconds": 120.0,
+      "threshold": 0.6568,
+      "fallback_threshold": 0.5,
+      "gap_gate": null,
+      "dense_index": {
+       "embedding_id": "8fe17f450ba67b9b0ee7aa9f3a644cb9fd90a1180987ed68f9451b4ba186649b",
+       "documents": "6500",
+       "chunks": "29396"
+      }
+     }
+    },
+    "database": {
+     "index": {
+      "scope": "chap12-sample-v1",
+      "seed": "20261012",
+      "document_count": "6500",
+      "source_sha256": "0e9b77bc1ad7f7e95d05b095a34b1ece75c679575747949288a1d0f7470f4f46"
+     },
+     "statement_timeout_seconds": 10.0,
+     "max_retries": 1,
+     "product_pick": "fallback",
+     "product_model": {
+      "name": "qwen2.5:7b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     }
+    }
+   }
+  },
+  "loop": {
+   "fingerprint": "2eeafd91887d",
+   "settings": {
+    "profile": "ollama",
+    "orchestrator": "loop",
+    "guard": "g1",
+    "limits": {
+     "deadline_seconds": 150.0,
+     "max_llm_calls": 22,
+     "max_embedding_calls": 4,
+     "max_db_queries": 4,
+     "max_tool_calls": 4,
+     "max_sql_statements": 400,
+     "max_local_compute": 16
+    },
+    "critic": false,
+    "verifier": {
+     "mode": "off",
+     "minimum": null,
+     "model": null
+    },
+    "rag": {
+     "timeout_seconds": 145.0,
+     "top_k": 8,
+     "rewriter": "LLMRewriter",
+     "rewrite_model": {
+      "name": "qwen2.5:7b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     },
+     "selector": "JudgedSelector",
+     "select_model": {
+      "name": "qwen2.5:7b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     },
+     "controlled": false,
+     "judge_model": {
+      "name": "qwen2.5:14b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     },
+     "judge_prompt": "v1",
+     "fallback_model": null,
+     "explain_refusal": false,
+     "compressor": "ContextCompressor",
+     "max_context_tokens": 2400,
+     "max_sources": 8,
+     "min_relevance": 0.2,
+     "model_selects_evidence": true,
+     "retrieval": {
+      "tool": "SampleRetrieverTool",
+      "mode": "hybrid",
+      "reranker": "CountingReranker",
+      "calibration": "nomic",
+      "order": "CountingReranker",
+      "order_model": null,
+      "embedding_model": "nomic-embed-text",
+      "semantic": true,
+      "weights": [
+       0.5,
+       0.3,
+       0.2
+      ],
+      "prior": "bm25",
+      "candidate_k": 30,
+      "rerank_k": 20,
+      "final_k": 20,
+      "rrf": 60,
+      "reranker_timeout_seconds": 120.0,
+      "threshold": 0.6568,
+      "fallback_threshold": 0.5,
+      "gap_gate": null,
+      "dense_index": {
+       "embedding_id": "8fe17f450ba67b9b0ee7aa9f3a644cb9fd90a1180987ed68f9451b4ba186649b",
+       "documents": "6500",
+       "chunks": "29396"
+      }
+     }
+    },
+    "database": {
+     "index": {
+      "scope": "chap12-sample-v1",
+      "seed": "20261012",
+      "document_count": "6500",
+      "source_sha256": "0e9b77bc1ad7f7e95d05b095a34b1ece75c679575747949288a1d0f7470f4f46"
+     },
+     "statement_timeout_seconds": 10.0,
+     "max_retries": 1,
+     "product_pick": "fallback",
+     "product_model": {
+      "name": "qwen2.5:7b",
+      "adapter": "TokenMeteredOllamaModel",
+      "timeout_seconds": 120.0,
+      "select_prompt": "v1"
+     }
+    },
+    "controller": {
+     "name": "qwen2.5:14b",
+     "adapter": "OllamaToolChat",
+     "max_turns": 6,
+     "context_tokens": 7000
+    }
+   }
+  }
+ },
+ "experiment_a": null,
+ "budget": {
+  "deadline_seconds": 150.0,
+  "max_llm_calls": 8,
+  "max_embedding_calls": 4,
+  "max_db_queries": 4,
+  "max_tool_calls": 4,
+  "max_sql_statements": 400,
+  "max_local_compute": 16
+ },
+ "git_commit": "0850dd783cce3ac90715467b0d884362b8ca6808",
+ "run_metadata": {},
+ "tasks_file_sha256": "2f121207c14042f8f5870672bcf802a13503970c8b59d46a841aba2a32a8704b",
+ "ci_method": "task-level percentile bootstrap (2000 draws) of per-task means over repeats",
+ "system_order": "rotated per task and repeat (cache warm-up is not system-specific)",
+ "systems": {
+  "multi": {
+   "explain": {
+    "records": 5,
+    "tasks": 5,
+    "status_counts": {
+     "completed": 4,
+     "no_data": 1
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 5,
+     "mean": 0.8,
+     "ci95": [
+      0.4,
+      1.0
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 5,
+     "mean": 0.6,
+     "ci95": [
+      0.2,
+      1.0
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "latency_ms": {
+     "mean": 45490.4,
+     "p50": 41844.0,
+     "p95": 44219.0
+    },
+    "llm_calls_mean": 4.0,
+    "embedding_calls_mean": 0.0,
+    "embedding_cache_hits_mean": 31.0,
+    "sql_mean": 55.0,
+    "local_mean": 1.0,
+    "db_queries_mean": 0.0,
+    "prompt_tokens_mean": 5662.0,
+    "completion_tokens_mean": 256.4,
+    "rag_correct": {
+     "n_tasks": 5,
+     "mean": 0.6,
+     "ci95": [
+      0.2,
+      1.0
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 2,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 3,
+     "mean": 0.3333,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.6666,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "y_tasks": 2,
+     "n_tasks": 3
+    },
+    "y_gold_cited": {
+     "n_tasks": 2,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 2,
+     "mean": 0.2627,
+     "ci95": [
+      0.16,
+      0.3653
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 1.0,
+     "R@3": 1.0,
+     "R@5": 1.0,
+     "R@8": 1.0,
+     "MRR": 1.0,
+     "observations": 2
+    }
+   },
+   "explain_and_data": {
+    "records": 5,
+    "tasks": 5,
+    "status_counts": {
+     "partial": 2,
+     "completed": 3
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 5,
+     "mean": 0.6,
+     "ci95": [
+      0.2,
+      1.0
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 5,
+     "mean": 0.8,
+     "ci95": [
+      0.4,
+      1.0
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "latency_ms": {
+     "mean": 42628.2,
+     "p50": 42469.0,
+     "p95": 43328.0
+    },
+    "llm_calls_mean": 4.0,
+    "embedding_calls_mean": 0.0,
+    "embedding_cache_hits_mean": 31.0,
+    "sql_mean": 64.0,
+    "local_mean": 1.0,
+    "db_queries_mean": 1.6,
+    "prompt_tokens_mean": 4806.0,
+    "completion_tokens_mean": 210.4,
+    "rag_correct": {
+     "n_tasks": 5,
+     "mean": 0.8,
+     "ci95": [
+      0.4,
+      1.0
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 4,
+     "mean": 0.75,
+     "ci95": [
+      0.25,
+      1.0
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 1,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.875,
+     "ci95": [
+      0.625,
+      1.0
+     ],
+     "y_tasks": 4,
+     "n_tasks": 1
+    },
+    "y_gold_cited": {
+     "n_tasks": 4,
+     "mean": 0.75,
+     "ci95": [
+      0.25,
+      1.0
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 4,
+     "mean": 0.5183,
+     "ci95": [
+      0.0769,
+      0.9596
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.5,
+     "R@3": 0.75,
+     "R@5": 0.75,
+     "R@8": 0.75,
+     "MRR": 0.5833,
+     "observations": 4
+    },
+    "data_correct": {
+     "n_tasks": 5,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "data_status_counts": {
+     "completed": 5
+    },
+    "replan_rate": 0.0,
+    "product_matches_gold_doc": {
+     "n_tasks": 4,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "related_docs_contain_gold": {
+     "n_tasks": 4,
+     "mean": 0.75,
+     "ci95": [
+      0.25,
+      1.0
+     ]
+    }
+   },
+   "data": {
+    "records": 5,
+    "tasks": 5,
+    "status_counts": {
+     "completed": 4,
+     "no_data": 1
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 5,
+     "mean": 0.8,
+     "ci95": [
+      0.4,
+      1.0
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 5,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "latency_ms": {
+     "mean": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "llm_calls_mean": 0.0,
+    "embedding_calls_mean": 0.0,
+    "embedding_cache_hits_mean": 0.0,
+    "sql_mean": 1.0,
+    "local_mean": 0.0,
+    "db_queries_mean": 1.0,
+    "prompt_tokens_mean": null,
+    "completion_tokens_mean": null,
+    "data_correct": {
+     "n_tasks": 5,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "data_status_counts": {
+     "completed": 4,
+     "no_data": 1
+    }
+   },
+   "all": {
+    "records": 15,
+    "tasks": 15,
+    "status_counts": {
+     "completed": 11,
+     "no_data": 2,
+     "partial": 2
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 15,
+     "mean": 0.7333,
+     "ci95": [
+      0.5333,
+      0.9333
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 15,
+     "mean": 0.8,
+     "ci95": [
+      0.6,
+      1.0
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 15,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "latency_ms": {
+     "mean": 29372.9,
+     "p50": 40969.0,
+     "p95": 47000.0
+    },
+    "llm_calls_mean": 2.6667,
+    "embedding_calls_mean": 0.0,
+    "embedding_cache_hits_mean": 20.6667,
+    "sql_mean": 40.0,
+    "local_mean": 0.6667,
+    "db_queries_mean": 0.8667,
+    "prompt_tokens_mean": 5234.0,
+    "completion_tokens_mean": 233.4,
+    "rag_correct": {
+     "n_tasks": 10,
+     "mean": 0.7,
+     "ci95": [
+      0.4,
+      1.0
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 6,
+     "mean": 0.8333,
+     "ci95": [
+      0.5,
+      1.0
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 4,
+     "mean": 0.5,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.6666,
+     "ci95": [
+      0.375,
+      0.9167
+     ],
+     "y_tasks": 6,
+     "n_tasks": 4
+    },
+    "y_gold_cited": {
+     "n_tasks": 6,
+     "mean": 0.8333,
+     "ci95": [
+      0.5,
+      1.0
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 6,
+     "mean": 0.4331,
+     "ci95": [
+      0.1292,
+      0.7472
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.6667,
+     "R@3": 0.8333,
+     "R@5": 0.8333,
+     "R@8": 0.8333,
+     "MRR": 0.7222,
+     "observations": 6
+    },
+    "data_correct": {
+     "n_tasks": 10,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "data_status_counts": {
+     "None": 5,
+     "completed": 9,
+     "no_data": 1
+    },
+    "replan_rate": 0.0,
+    "product_matches_gold_doc": {
+     "n_tasks": 4,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "related_docs_contain_gold": {
+     "n_tasks": 4,
+     "mean": 0.75,
+     "ci95": [
+      0.25,
+      1.0
+     ]
+    }
+   }
+  },
+  "loop": {
+   "explain": {
+    "records": 5,
+    "tasks": 5,
+    "status_counts": {
+     "partial": 4,
+     "no_data": 1
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 5,
+     "mean": 0.6,
+     "ci95": [
+      0.2,
+      1.0
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "latency_ms": {
+     "mean": 143956.4,
+     "p50": 150016.0,
+     "p95": 150016.0
+    },
+    "llm_calls_mean": 8.6,
+    "embedding_calls_mean": 1.0,
+    "embedding_cache_hits_mean": 40.4,
+    "sql_mean": 52.6,
+    "local_mean": 1.4,
+    "db_queries_mean": 0.0,
+    "prompt_tokens_mean": 9189.4,
+    "completion_tokens_mean": 614.4,
+    "rag_correct": {
+     "n_tasks": 5,
+     "mean": 0.6,
+     "ci95": [
+      0.2,
+      1.0
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 2,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 3,
+     "mean": 0.3333,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.6666,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "y_tasks": 2,
+     "n_tasks": 3
+    },
+    "y_gold_cited": {
+     "n_tasks": 2,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 2,
+     "mean": 0.2627,
+     "ci95": [
+      0.16,
+      0.3653
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 1.0,
+     "R@3": 1.0,
+     "R@5": 1.0,
+     "R@8": 1.0,
+     "MRR": 1.0,
+     "observations": 2
+    }
+   },
+   "explain_and_data": {
+    "records": 5,
+    "tasks": 5,
+    "status_counts": {
+     "failed": 2,
+     "partial": 3
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 5,
+     "mean": 0.2,
+     "ci95": [
+      0.0,
+      0.6
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 5,
+     "mean": 0.4,
+     "ci95": [
+      0.0,
+      0.8
+     ]
+    },
+    "latency_ms": {
+     "mean": 115550.0,
+     "p50": 128329.0,
+     "p95": 150016.0
+    },
+    "llm_calls_mean": 7.0,
+    "embedding_calls_mean": 0.0,
+    "embedding_cache_hits_mean": 31.0,
+    "sql_mean": 33.2,
+    "local_mean": 1.0,
+    "db_queries_mean": 0.2,
+    "prompt_tokens_mean": 6794.6,
+    "completion_tokens_mean": 501.6,
+    "rag_correct": {
+     "n_tasks": 5,
+     "mean": 0.6,
+     "ci95": [
+      0.2,
+      1.0
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 4,
+     "mean": 0.5,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 1,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.75,
+     "ci95": [
+      0.5,
+      1.0
+     ],
+     "y_tasks": 4,
+     "n_tasks": 1
+    },
+    "y_gold_cited": {
+     "n_tasks": 4,
+     "mean": 0.5,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 4,
+     "mean": 0.4798,
+     "ci95": [
+      0.0,
+      0.9596
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.5,
+     "R@3": 0.5,
+     "R@5": 0.5,
+     "R@8": 0.5,
+     "MRR": 0.5,
+     "observations": 4
+    },
+    "data_correct": {
+     "n_tasks": 5,
+     "mean": 0.2,
+     "ci95": [
+      0.0,
+      0.6
+     ]
+    },
+    "data_status_counts": {
+     "failed": 4,
+     "completed": 1
+    },
+    "product_matches_gold_doc": {
+     "n_tasks": 0,
+     "mean": null,
+     "ci95": null
+    },
+    "related_docs_contain_gold": {
+     "n_tasks": 0,
+     "mean": null,
+     "ci95": null
+    }
+   },
+   "data": {
+    "records": 5,
+    "tasks": 5,
+    "status_counts": {
+     "partial": 3,
+     "completed": 1,
+     "no_data": 1
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 5,
+     "mean": 0.2,
+     "ci95": [
+      0.0,
+      0.6
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 5,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 5,
+     "mean": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "latency_ms": {
+     "mean": 36822.0,
+     "p50": 34187.0,
+     "p95": 48141.0
+    },
+    "llm_calls_mean": 3.6,
+    "embedding_calls_mean": 0.0,
+    "embedding_cache_hits_mean": 0.0,
+    "sql_mean": 1.0,
+    "local_mean": 0.0,
+    "db_queries_mean": 1.0,
+    "prompt_tokens_mean": 2922.2,
+    "completion_tokens_mean": 178.6,
+    "data_correct": {
+     "n_tasks": 5,
+     "mean": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "data_status_counts": {
+     "completed": 4,
+     "no_data": 1
+    }
+   },
+   "all": {
+    "records": 15,
+    "tasks": 15,
+    "status_counts": {
+     "partial": 10,
+     "no_data": 2,
+     "failed": 2,
+     "completed": 1
+    },
+    "complete_rate (status=completed; includes wrong N publications)": {
+     "n_tasks": 15,
+     "mean": 0.0667,
+     "ci95": [
+      0.0,
+      0.2
+     ]
+    },
+    "correct_completion": {
+     "n_tasks": 15,
+     "mean": 0.6,
+     "ci95": [
+      0.3333,
+      0.8667
+     ]
+    },
+    "failure_rate (failed+timeout)": {
+     "n_tasks": 15,
+     "mean": 0.1333,
+     "ci95": [
+      0.0,
+      0.3333
+     ]
+    },
+    "latency_ms": {
+     "mean": 98776.1,
+     "p50": 119719.0,
+     "p95": 150031.0
+    },
+    "llm_calls_mean": 6.4,
+    "embedding_calls_mean": 0.3333,
+    "embedding_cache_hits_mean": 23.8,
+    "sql_mean": 28.9333,
+    "local_mean": 0.8,
+    "db_queries_mean": 0.4,
+    "prompt_tokens_mean": 6302.0667,
+    "completion_tokens_mean": 431.5333,
+    "rag_correct": {
+     "n_tasks": 10,
+     "mean": 0.6,
+     "ci95": [
+      0.3,
+      0.9
+     ]
+    },
+    "y_accept": {
+     "n_tasks": 6,
+     "mean": 0.6667,
+     "ci95": [
+      0.3333,
+      1.0
+     ]
+    },
+    "n_refuse": {
+     "n_tasks": 4,
+     "mean": 0.5,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "balanced_accuracy": {
+     "mean": 0.5834,
+     "ci95": [
+      0.2917,
+      0.875
+     ],
+     "y_tasks": 6,
+     "n_tasks": 4
+    },
+    "y_gold_cited": {
+     "n_tasks": 6,
+     "mean": 0.6667,
+     "ci95": [
+      0.3333,
+      1.0
+     ]
+    },
+    "y_token_f1": {
+     "n_tasks": 6,
+     "mean": 0.4074,
+     "ci95": [
+      0.0876,
+      0.7377
+     ]
+    },
+    "retrieval_y": {
+     "R@1": 0.6667,
+     "R@3": 0.6667,
+     "R@5": 0.6667,
+     "R@8": 0.6667,
+     "MRR": 0.6667,
+     "observations": 6
+    },
+    "data_correct": {
+     "n_tasks": 10,
+     "mean": 0.6,
+     "ci95": [
+      0.3,
+      0.9
+     ]
+    },
+    "data_status_counts": {
+     "None": 5,
+     "failed": 4,
+     "completed": 5,
+     "no_data": 1
+    },
+    "product_matches_gold_doc": {
+     "n_tasks": 0,
+     "mean": null,
+     "ci95": null
+    },
+    "related_docs_contain_gold": {
+     "n_tasks": 0,
+     "mean": null,
+     "ci95": null
+    }
+   }
+  }
+ }
+}

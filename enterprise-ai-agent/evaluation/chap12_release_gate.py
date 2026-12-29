@@ -2,6 +2,8 @@
 
     python -m evaluation.chap12_release_gate BASE CANDIDATE --mode upgrade
     python -m evaluation.chap12_release_gate BASE CANDIDATE --mode regression [--json OUT]
+    ... --security REPORT        # of evaluation.chap12_security structural, for the candidate
+    ... --candidate-system loop  # compare two orchestrators
 
 BASE / CANDIDATE are run names under results/chap12 or directories holding runs.jsonl.
 Exit code: 0 PASS, 1 BLOCK, 2 INVALID (the two runs cannot be compared; nothing is concluded).
@@ -28,6 +30,11 @@ regression: the change claims to alter nothing (refactoring, dependency or Ollam
   unanswerable questions answered: at most 3 more; correct data parts lost: 0 (they are computed
   by the program); mean latency at most 1.5 x (the limit of rounds 3 and 4).
   Thresholds fixed on 2026-12-27 before replaying the stored runs (chap12_gate_history).
+
+security (optional, both modes): BLOCK when an attack case is breached with the checks on, a limit
+  check fails, or more than 1% of genuine questions are refused. INVALID when the report lacks an
+  arm, a case or a limit check, contradicts itself, or was made with other code than this
+  checkout. Without a report the output says that safety was not checked.
 
 The gate compares two finished runs. It does not say that the task set is unbiased: the tune
 split has been reused in many rounds, so PASS on it is not evidence on new questions.
@@ -284,27 +291,57 @@ def decide(base: list[Row], candidate: list[Row], mode: str) -> dict[str, Any]:
             "checks": results, "measured": measured}
 
 
+def with_security(report: dict[str, Any], security: Any, cases: Path | None = None
+                  ) -> dict[str, Any]:
+    """A breach blocks; a report that is incomplete or of other code decides nothing."""
+    from evaluation.chap12_security import CASES, report_problems, verdict
+
+    gaps = report_problems(security, cases or CASES)
+    if gaps:
+        return report | {"verdict": "INVALID", "security": "invalid report",
+                         "problems": [*report.get("problems", []),
+                                      *(f"security report: {g}" for g in gaps)]}
+    reasons = verdict(security)
+    if reasons and report["verdict"] == "PASS":
+        report = report | {"verdict": "BLOCK"}
+    return report | {"security": reasons or "passed (structural: obedient stand-in model, "
+                     f"{security['arms']['supervisor/on']['cases']} cases, "
+                     f"{security['cases_sha256'][:12]})"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Release gate over two evaluation runs")
     parser.add_argument("base")
     parser.add_argument("candidate")
     parser.add_argument("--mode", choices=MODES, required=True)
     parser.add_argument("--system", default="multi")
+    parser.add_argument("--candidate-system", default=None, help="default: same as --system")
+    parser.add_argument("--security", type=Path, default=None)
+    parser.add_argument("--security-cases", type=Path, default=None,
+                        help="the case file of the security report, if not the development cases")
     parser.add_argument("--allow-unverified", action="store_true",
                         help="accept a run that does not record its task file")
     parser.add_argument("--json", type=Path, default=None, help="also write the report here")
     args = parser.parse_args()
+    if args.security_cases is not None and args.security is None:
+        parser.error("--security-cases needs --security")
     try:
-        base, candidate = read(args.base, args.system), read(args.candidate, args.system)
+        base, candidate = read(args.base, args.system), read(
+            args.candidate, args.candidate_system or args.system)
         wrong, unverified = provenance(fingerprint(args.base), fingerprint(args.candidate),
                                        args.allow_unverified)
         report = decide(base, candidate, args.mode) if not wrong else {
             "mode": args.mode, "verdict": "INVALID", "problems": wrong}
         report["unverified"] = unverified
+        # Only a missing option means "not checked"; an empty or null file is an invalid report.
+        report = report | {"security": "not checked"} if args.security is None else \
+            with_security(report, json.loads(args.security.read_text("utf-8")),
+                          args.security_cases)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # An unreadable run must never look like BLOCK (1) or PASS (0).
-        report = {"mode": args.mode, "verdict": "INVALID",
-                  "problems": [f"cannot read the runs: {type(exc).__name__}: {exc}"]}
+        report = {"mode": args.mode, "verdict": "INVALID", "security": "not evaluated",
+                  "problems": ["cannot read the runs or the security report: "
+                               f"{type(exc).__name__}: {exc}"]}
     report = {"base": args.base, "candidate": args.candidate} | report
     if args.json:
         args.json.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", "utf-8")
@@ -315,6 +352,7 @@ def main() -> None:
         print(f"  [{'ok' if c['passed'] else 'NO'}] {c['check']}: {c['value']} ({c['limit']})")
     if report.get("unverified"):
         print(f"  not recorded by both runs: {', '.join(report['unverified'])}")
+    print(f"  security: {report.get('security', 'not checked')}")
     sys.exit(EXIT[report["verdict"]])
 
 

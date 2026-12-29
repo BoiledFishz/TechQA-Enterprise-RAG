@@ -12,14 +12,24 @@ from rag.techqa.data import ROOT
 from agents.chap12.budget import BudgetedModel, BudgetLimits
 from agents.chap12.compression import BreadthFirstCompressor
 from agents.chap12.db_worker import DatabaseQueryWorker
+from agents.chap12.integrity import require_approved
 from agents.chap12.judged_selector import JudgedSelector
 from agents.chap12.lenient import SelectPromptV2, select_prompt_version
+from agents.chap12.loop_agent import LoopAgent
 from agents.chap12.ollama_tokens import TokenMeteredOllamaModel
 from agents.chap12.openrouter import OpenRouterModel, is_openrouter
 from agents.chap12.product_pick import ProductPicker, pick_mode
 from agents.chap12.rag_worker import RagWorker
+from agents.chap12.security import SecurityLimits, SecurityMonitor
+from agents.chap12.service import GuardedService
 from agents.chap12.single_agent import OllamaToolChat, SingleAgent
-from agents.chap12.snapshot import JUDGE_PROMPTS, RERANK_PRIORS, RERANKERS, describe
+from agents.chap12.snapshot import (
+    JUDGE_PROMPTS,
+    RERANK_PRIORS,
+    RERANKERS,
+    describe,
+    describe_loop,
+)
 from agents.chap12.strict_selector import StrictSelector, selector_mode
 from agents.chap12.supervisor import Supervisor
 from agents.chap12.verifier import AnswerVerifier
@@ -89,6 +99,8 @@ CHOICES: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("CHAP12_CRITIC", None, ("on", "off")),
     ("CHAP12_VERIFIER", None, ("on", "off", "graded")),
     ("CHAP12_PRODUCT_PICK", None, ("off", "fallback", "first")),
+    ("CHAP12_ORCHESTRATOR", None, ("supervisor", "loop")),
+    ("CHAP12_GUARD", None, ("on", "off")),
     ("TECHQA_GENERATION", None, ("extractive", "controlled")),
     ("TECHQA_RERANKER", None, ("nomic", "lexical")),
 )
@@ -251,6 +263,36 @@ def controller_model_name() -> str:
     """Experiment A controller: the existing 14B judge model unless CHAP12_CONTROLLER_MODEL."""
     return os.getenv("CHAP12_CONTROLLER_MODEL") or str(
         tuned_config().get("judge_model") or "qwen2.5:14b")
+
+
+def build_loop_agent(supervisor: Supervisor, settings: Settings,
+                     controller: Any | None = None) -> LoopAgent:
+    """The Supervisor's own Workers, routed by the controller model."""
+    if controller is None:
+        if settings.profile == "offline":
+            raise RuntimeError("the loop orchestrator needs a model; unset CHAP12_ORCHESTRATOR "
+                               "or leave the offline profile")
+        name = controller_model_name()
+        if is_openrouter(name):
+            raise ValueError("the loop controller runs on local Ollama only")
+        controller = OllamaToolChat(settings.ollama_url, name)
+    agent = LoopAgent(supervisor.workers, controller, supervisor.limits,
+                      max_turns=int(os.getenv("CHAP12_LOOP_MAX_TURNS", "6")))
+    agent.config = describe_loop(supervisor.config, agent)
+    return agent
+
+
+def build_service(settings: Settings | None = None, path: Path | None = None,
+                  controller: Any | None = None) -> GuardedService:
+    """What the API runs: the chosen orchestrator behind the safety checks."""
+    settings = settings or Settings.from_env()
+    path = path or index_path()
+    supervisor = build_supervisor(settings, path)
+    if settings.profile != "offline":
+        require_approved(path)
+    orchestrator = build_loop_agent(supervisor, settings, controller) if \
+        os.getenv("CHAP12_ORCHESTRATOR") == "loop" else supervisor
+    return GuardedService(orchestrator, SecurityMonitor(SecurityLimits.from_env()))
 
 
 def build_single_agent(settings: Settings | None = None, path: Path | None = None,

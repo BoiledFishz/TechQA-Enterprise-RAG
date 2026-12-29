@@ -16,3 +16,4 @@
 | chap12-v3（无结构变化） | 2026-10-19 第五轮 | 新增可选的可回答性核验（`agents/chap12/verifier.py`）：只在真实档位、开启时运行；只能把已发布的 RAG 结果改为 no_data（`invalid_evidence`，limitations 写明“答案核验未通过”），不能新增答案或引用；模型出错或输出无效时保留原答案；调用计入同一请求预算。契约字段不变 | 复盘 retrospective.md 第 1 项 |
 | **chap12-v4** | 2026-10-19 第六轮 | `Citation` 增加可选字段 `excerpt`（生成答案时该来源的证据段落，取自 Project 1 trace；无则为空字符串）；向后兼容的新增字段。分级核验用它判断证据是否回答了问题 | tasks.md 第六轮登记 |
 | **chap12-v5** | 2026-12-21 架构审查 | `RagPayload` 增加 `failed_branches`（出错但另一路仍有候选的检索分支；空列表表示检索完整），向后兼容的新增字段。行为：没有候选且有分支出错时返回 failed 或 timeout，不再是 no_data；RAG 因请求截止而中断时统一为 timeout（原为 failed / budget_exhausted），与 DB Worker 一致 | Codex 审查 f0dc029（audit/arch-review-f0dc029-windows/REVIEW.md，仅本地） |
+| **chap12-v6** | 2026-12-27 安全、评测与自主循环 | `FinalResponse.clarification`（追问）、`RagPayload.quarantined_docs`（因含模型指令而隔离的文档）、`Usage.stage_ms`（各阶段耗时）、`Usage.controller_calls`（自主循环的控制调用，不计入 `llm_calls`）、错误类别 `policy_blocked`；均为向后兼容的新增。行为：输入检查拦下的请求为 `permission_denied` | `platform_plan.md` |

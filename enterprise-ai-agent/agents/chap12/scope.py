@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -54,7 +54,8 @@ class DocumentScope:
 
     def __init__(self, index_path: Path) -> None:
         uri = index_path.resolve().as_uri() + "?mode=ro"
-        with sqlite3.connect(uri, uri=True) as db:
+        # sqlite3's own `with` ends a transaction but leaves the file open.
+        with closing(sqlite3.connect(uri, uri=True)) as db:
             pairs = db.execute("SELECT doc_id, product_id FROM document_products").fetchall()
             docs = [r[0] for r in db.execute("SELECT doc_id FROM technotes")]
         self.products: dict[str, frozenset[str]] = {d: frozenset() for d in docs}

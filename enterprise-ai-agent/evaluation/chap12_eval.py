@@ -10,6 +10,8 @@ Systems (same index, same model and budget limits):
   multi      Chap12 Supervisor-Worker.
   single_tools  Experiment A (opt-in via --systems): one tool-calling controller model over the
              very same RAG and DB Worker objects as `multi`, same TrustedContext and budget.
+  loop       The model-driven orchestrator of the service (opt-in, agents/chap12/loop_agent.py),
+             also over the Worker objects of `multi`. Its controller calls count in the budget.
 Gold is read only for scoring, after each run. Every failure stays in the denominator.
 """
 
@@ -33,6 +35,7 @@ from agents.chap12.budget import Budget, metered
 from agents.chap12.contracts import AnalysisRequest, TrustedContext
 from agents.chap12.factory import (
     budget_limits,
+    build_loop_agent,
     build_rag_agent,
     build_single_agent,
     build_supervisor,
@@ -48,7 +51,8 @@ from models.settings import Settings
 
 HERE = Path(__file__).resolve().parent / "chap12"
 SYSTEMS = ("p1_single", "single", "multi")
-EXTRA_SYSTEMS = ("single_tools",)  # experiment A; never part of the default --systems
+# Opt-in, never part of the default --systems: experiment A and the loop orchestrator.
+EXTRA_SYSTEMS = ("single_tools", "loop")
 FULL = TrustedContext.model_validate({
     "subject_id": "evaluator", "tenant_id": "course", "allowed_workers": ["rag", "database"],
     "allowed_db_operations": ["count_documents", "count_by_year", "list_recent_documents",
@@ -129,6 +133,12 @@ async def run_multi(supervisor: Any, task: dict[str, Any]) -> dict[str, Any]:
                 "critic_findings": [e.detail for e in result.trace if e.event == "finding"],
                 "verifier": next((e.detail for e in result.trace if e.node == "verifier"),
                                  None),
+                "controller_events": [e.event + (f":{e.detail}" if e.event == "stopped" else "")
+                                      for e in result.trace if e.node == "controller"],
+                "clarification": result.clarification,
+                "controller_calls": result.usage.controller_calls,
+                "quarantined": getattr(rag.payload, "quarantined_docs", []) if rag else [],
+                "stage_ms": result.usage.stage_ms,
                 "data_error": db.error.category if db and db.error else None,
                 "data": None if payload is None else {
                     "operation": payload.operation, "product_id": payload.product_id,
@@ -485,6 +495,8 @@ async def main_async(args: argparse.Namespace) -> None:
     if "single_tools" in systems:  # experiment A: the very same Worker objects as `multi`
         agents["single_tools"] = build_single_agent(settings, index,
                                                     workers=supervisor.workers)
+    if "loop" in systems:
+        agents["loop"] = build_loop_agent(supervisor, settings)
     scorer = Scorer(index, gold)
     from agents.chap12 import tracing
 
@@ -509,6 +521,7 @@ async def main_async(args: argparse.Namespace) -> None:
                     with tracing.recording() as layers:
                         record = await (
                             run_multi(supervisor, task) if system == "multi"
+                            else run_multi(agents[system], task) if system == "loop"
                             else run_single_tools(agents[system], task)
                             if system == "single_tools"
                             else run_single(agents[system], task))
@@ -546,7 +559,9 @@ async def main_async(args: argparse.Namespace) -> None:
             "CHAP12_DEADLINE_SECONDS", "CHAP12_OPENROUTER_RETRIES", "CHAP12_OPENROUTER_TIMEOUT",
             "CHAP12_ORACLE", "CHAP12_CONTROLLER_MODEL", "CHAP12_CONTROLLER_PROMPT",
             "CHAP12_SINGLE_SHOW_GOAL", "CHAP12_SINGLE_MAX_TOOL_CALLS",
-            "CHAP12_CONTROLLER_DEADLINE_SECONDS")},
+            "CHAP12_CONTROLLER_DEADLINE_SECONDS", "CHAP12_GUARD", "CHAP12_LOOP_MAX_TURNS")},
+        "configuration": {"multi": supervisor.config} | (
+            {"loop": agents["loop"].config} if "loop" in systems else {}),
         "experiment_a": None if "single_tools" not in systems else {
             "controller_model": controller_model_name(),
             "prompt_version": agents["single_tools"].prompt_version,

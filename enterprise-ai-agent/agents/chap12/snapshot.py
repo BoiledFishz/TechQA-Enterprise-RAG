@@ -22,6 +22,7 @@ from typing import Any
 from rag.techqa.settings import acceptance_score, relevance_threshold
 
 from agents.chap12.critic import critic_enabled
+from agents.chap12.guard import GUARD_VERSION, guard_on
 from agents.chap12.lenient import SelectPromptV2
 from agents.chap12.verifier import verifier_mode
 
@@ -131,13 +132,31 @@ def _rag(worker: Any) -> dict[str, Any]:
     }
 
 
+def fingerprinted(settings: dict[str, Any]) -> dict[str, Any]:
+    body = json.dumps(settings, sort_keys=True, ensure_ascii=False)
+    return {"fingerprint": hashlib.sha256(body.encode()).hexdigest()[:12], "settings": settings}
+
+
+def describe_loop(supervisor_config: dict[str, Any], agent: Any) -> dict[str, Any]:
+    """The Supervisor's Worker settings plus what differs in the loop orchestrator."""
+    controller = agent.controller
+    settings = supervisor_config["settings"] | {
+        "orchestrator": "loop", "limits": agent.limits.model_dump(),
+        "critic": False, "verifier": {"mode": "off", "minimum": None, "model": None},
+        "controller": {"name": model_name(getattr(controller, "name", None)),
+                       "adapter": type(controller).__name__, "max_turns": agent.max_turns,
+                       "context_tokens": agent.context_tokens}}
+    return fingerprinted(settings)
+
+
 def describe(supervisor: Any, profile: str) -> dict[str, Any]:
     database = supervisor.workers["database"]
     picker = database.picker
     mode, minimum = verifier_mode(supervisor.verify, supervisor.verify_min)
     active = supervisor.verifier is not None and mode != "off"
     settings = {
-        "profile": profile,
+        "profile": profile, "orchestrator": "supervisor",
+        "guard": GUARD_VERSION if guard_on() else "off",
         "limits": supervisor.limits.model_dump(),
         "critic": critic_enabled(supervisor.critic),
         "verifier": {"mode": mode if active else "off", "minimum": minimum if active else None,
@@ -150,5 +169,4 @@ def describe(supervisor: Any, profile: str) -> dict[str, Any]:
             "product_pick": database.pick_mode if picker is not None else "off",
             "product_model": _model(picker.model) if picker is not None else None},
     }
-    body = json.dumps(settings, sort_keys=True, ensure_ascii=False)
-    return {"fingerprint": hashlib.sha256(body.encode()).hexdigest()[:12], "settings": settings}
+    return fingerprinted(settings)
