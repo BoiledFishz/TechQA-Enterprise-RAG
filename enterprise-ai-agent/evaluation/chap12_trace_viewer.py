@@ -62,7 +62,8 @@ def compact(run: dict[str, Any], trace: dict[str, Any], gold: dict[str, Any]) ->
             "asked": judge.get("asked"), "decision": selector.get("decision"),
             "rejected": {r["source_id"]: r["rule"] for r in judge.get("rejected", [])}},
         "cited": rag.get("cited", []), "answer": (run.get("answer") or "").strip()[:900],
-        "data": None if not data else {"product": data.get("product_id"), "source": data.get("product_source"),
+        "data": None if not data else {
+            "product": data.get("product_id"), "source": data.get("product_source"),
             "count": data.get("count"), "rows": (data.get("rows") or [])[:5]},
         "data_status": run.get("data_status"), "rag_status": run.get("rag_status"),
         "events": [[e[f] for f in EVENT_FIELDS] for e in supervisor.get("events", [])],
