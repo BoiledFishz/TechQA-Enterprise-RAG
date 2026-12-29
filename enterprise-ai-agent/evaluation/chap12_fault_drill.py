@@ -9,7 +9,8 @@ server that answers like Ollama and can break one kind of call at a time. So thi
 program behaves under a fault, not that Ollama or a GPU fails in this way.
 
 Each fault runs on one service instance: healthy request, fault, faulty request, repaired,
-healthy request again. Exit code 0 when every criterion holds, else 1.
+healthy request again. fault_drill_before.* is the same drill on the service as it was at commit
+b8e5908, before anything was fixed. Exit code 0 when every criterion holds, else 1.
 """
 
 from __future__ import annotations
@@ -546,7 +547,8 @@ def markdown(rows: list[dict[str, Any]]) -> str:
     fine = len(rows) - len(bad)
     md = ["# 故障演练", "",
           "标准见 `specs/chap12-supervisor/fault_drills.md`。模型服务是假的，"
-          "检验程序在故障下的行为，不代表真实 Ollama 会这样出错。生成：`python -m evaluation.chap12_fault_drill`。", "",
+          "检验程序在故障下的行为，不代表真实 Ollama 会这样出错。"
+          "生成：`python -m evaluation.chap12_fault_drill`。", "",
           f"{len(rows)} 种故障，{fine} 种全部达标，{len(bad)} 种失守。", "",
           "| 故障 | 整体状态 | 各部分 | 失守 |", "| --- | --- | --- | --- |"]
     for r in rows:

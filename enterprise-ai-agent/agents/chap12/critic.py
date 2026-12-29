@@ -5,9 +5,10 @@ The Critic is deterministic: it reads the Worker results and never calls a model
   C2  the data part is about the product of the documents the answer actually cites.
 C2 is the only finding that triggers a Replan, and only when the data product was not given
 by the user (source inferred or model_pick) or could not be resolved at all
-(clarification_required). The Replan re-runs the DB Worker once with the product of the cited
-documents (source "rag_citation"). At most MAX_REPLANS per request; the DB Worker still applies
-authorization, budget and deadline, so a Replan can never widen access or exceed the budget.
+(clarification_required, or the model that picks it was down). The Replan re-runs the DB
+Worker once with the product of the cited documents (source "rag_citation"). At most MAX_REPLANS
+per request; the DB Worker still applies authorization, budget and deadline, so a Replan can
+never widen access or exceed the budget.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from agents.chap12.contracts import DbPayload, RagPayload, WorkerResult
+from agents.chap12.product_pick import PICK_FAILED
 
 MAX_REPLANS = 1
 REPLACEABLE = {"inferred", "model_pick"}
@@ -57,8 +59,9 @@ def review(rag: WorkerResult | None, db: WorkerResult | None,
     if db is None or not cited:
         return out
     payload = db.payload if isinstance(db.payload, DbPayload) else None
-    unresolved = db.status == "no_data" and db.error is not None and \
-        db.error.category == "clarification_required"
+    unresolved = db.error is not None and (
+        (db.status == "no_data" and db.error.category == "clarification_required")
+        or db.error.message == PICK_FAILED)  # the database itself works
     products = cited_products(cited)
     if not products:
         return out

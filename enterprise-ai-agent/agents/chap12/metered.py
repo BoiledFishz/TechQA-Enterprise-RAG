@@ -45,6 +45,8 @@ class MeteredIndex(TechQAIndex):
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
         with super().connect() as db, metered_connection(db) as metered:
+            # Project 1 waits 30 s for a lock; the request would be over, its thread would not.
+            db.execute("PRAGMA busy_timeout = 2000")
             yield metered  # type: ignore[misc]
 
     def match_expression(self, db: Any, query: str) -> str:

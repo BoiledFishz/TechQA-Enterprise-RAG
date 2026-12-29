@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import sqlite3
 import time
 from typing import Protocol
 
@@ -26,7 +28,10 @@ LIMITATIONS = [
     "confidence 是证据覆盖启发值，不是校准过的正确概率；引用存在不代表答案事实正确。",
 ]
 SCOPE_LIMITATION = "检索只覆盖调用方被授权的产品文档；其他产品的文档未被检索。"
+LOGGER = logging.getLogger(__name__)
 BRANCH_NAMES = {"dense": "语义检索", "sparse": "关键词检索"}
+RERANK_LIMITATION = "候选文档的重排本次失败，按检索的原始顺序选用文档，可能不是最相关的几篇。"
+REWRITE_LIMITATION = "问题改写未成功（模型出错或改写结果未通过校验），直接用原问题检索。"
 STATUS = {"answered": "completed", "partial": "partial", "unanswerable": "no_data",
           "clarified": "no_data", "invalid_evidence": "failed"}
 
@@ -92,13 +97,19 @@ class RagWorker:
             return error("failed", "budget_exhausted", str(exc))
         except DependencyUnavailable as exc:
             return error("failed", "dependency_unavailable", str(exc), retryable=True)
+        except sqlite3.Error:
+            LOGGER.exception("Index read failed run=%s", run_id)
+            return error("failed", "dependency_unavailable", "index read failed", retryable=True)
         except ValueError as exc:
             return error("failed", "invalid_input", str(exc)[:300])
 
         failed_branches = list(dict.fromkeys(name for name, _ in failures))
         for name in failed_branches:
-            limitations.append(f"{BRANCH_NAMES.get(name, name)}本次失败，结果只来自其余检索方式，"
+            limitations.append(RERANK_LIMITATION if name == "rerank" else
+                               f"{BRANCH_NAMES.get(name, name)}本次失败，结果只来自其余检索方式，"
                                "可能遗漏相关文档。")
+        if run.trace.rewrite_fallback:
+            limitations.append(REWRITE_LIMITATION)
         quarantined = list(dict.fromkeys(name for name, _ in held))
         if quarantined:
             limitations.append(f"有 {len(quarantined)} 篇检索到的文档含有针对模型的指令，"

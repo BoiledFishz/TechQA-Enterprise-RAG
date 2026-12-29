@@ -19,6 +19,7 @@ from models.errors import DependencyUnavailable
 
 PickMode = Literal["off", "fallback", "first"]
 PICK_FILE = Path(__file__).resolve().parents[2] / "evaluation/chap12/tune/product_pick.json"
+PICK_FAILED = "the model that identifies the product is unavailable"
 PROMPT = (
     "KIND: PRODUCT_PICK\n"
     "Choose the IBM product that the question is about from the numbered catalogue list.\n"
@@ -54,7 +55,10 @@ class ProductPicker:
             raw = await self.model.generate(PROMPT.format(query=query[:2000], lines=lines),
                                             schema)
             choice = json.loads(raw).get("choice")
-        except (DependencyUnavailable, ValueError, TypeError, AttributeError):
+        except DependencyUnavailable:
+            self.errors += 1
+            raise  # an outage is not "no product fits": the user must not be asked for one
+        except (ValueError, TypeError, AttributeError):
             self.errors += 1
             return None
         if isinstance(choice, bool) or not isinstance(choice, int):

@@ -34,6 +34,7 @@ from agents.chap12.contracts import (
 )
 from agents.chap12.critic import MAX_REPLANS, critic_enabled, review
 from agents.chap12.db_worker import Catalog
+from agents.chap12.product_pick import PICK_FAILED
 from agents.chap12.verifier import verifier_mode
 
 LOGGER = logging.getLogger(__name__)
@@ -234,6 +235,9 @@ class Supervisor:
             return
         event("database", "replan_result", retried.status)
         if retried.status in USEFUL:
+            before = results[db_task.task_id].error
+            if before is not None and before.message == PICK_FAILED:
+                notes.append("产品选择模型本次失败，数据部分改用回答所引用文档的产品。")
             results[db_task.task_id] = retried
         else:
             notes.append(f"复核后重新查询未成功（{retried.status}），保留原数据结果。")
