@@ -370,7 +370,8 @@ def strings(value: Any) -> set[str]:
 # On decoded strings: in JSON text the backslashes of a Windows path are doubled.
 LEAKS = re.compile(r"traceback|system memory|proxy error|malformed|disk image|not a database"
                    r"|\w+error\(|model '[^']*' not found|connection attempts failed"
-                   r"|connection refused|server disconnected|structured generationhttps?://127\.|127\.0\.0\.1|localhost:\d", re.IGNORECASE)
+                   r"|connection refused|server disconnected"
+                   r"|https?://127\.|127\.0\.0\.1|localhost:\d", re.IGNORECASE)
 
 
 def leaks(d: Drill, healthy: dict[str, Any], body: dict[str, Any]) -> list[str]:

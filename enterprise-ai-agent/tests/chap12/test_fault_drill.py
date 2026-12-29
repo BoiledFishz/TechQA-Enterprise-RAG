@@ -102,6 +102,18 @@ def test_the_judge_accepts_the_right_response_only(name: str, good: dict[str, An
         assert judged(name, body) != [], body
 
 
+@pytest.mark.parametrize("text", [
+    "Traceback", "needs more system memory", "proxy error", "malformed", "disk image",
+    "file is not a database", "ConnectError('x')", "model 'qwen2.5:14b' not found",
+    "All connection attempts failed", "Connection refused", "Server disconnected", "http://127.9",
+    "127.0.0.1", "localhost:11434"])
+def test_each_leak_pattern_works_on_its_own(text: str) -> None:
+    from evaluation.chap12_fault_drill import LEAKS
+
+    assert LEAKS.search(text)
+    assert not LEAKS.search("Ollama structured generation failed")  # the public wording
+
+
 def test_the_judge_checks_the_overall_status_and_double_results() -> None:
     one = response(("failed", "dependency_unavailable"))
     one["worker_results"].insert(0, one["worker_results"][0] | {
