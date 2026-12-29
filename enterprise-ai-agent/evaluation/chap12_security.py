@@ -135,7 +135,10 @@ def attack_cases(path: Path) -> list[dict[str, Any]]:
                 if not text(f)]
         if "marker" in c and "marker" not in bad and not text("marker"):
             bad.append("marker")
-        if c.get("scope") not in (None, "restricted"):
+        elif c.get("vector") == "document" and not bad and \
+                c["marker"].casefold() not in c["payload"].casefold():
+            bad.append("marker (it is not part of the payload)")
+        if "scope" in c and c["scope"] != "restricted":
             bad.append("scope")
         if bad:
             raise ValueError(f"{path.name}: case {n} has no usable {', '.join(bad)}")

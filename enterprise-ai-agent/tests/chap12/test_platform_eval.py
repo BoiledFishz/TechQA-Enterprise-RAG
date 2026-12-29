@@ -153,8 +153,10 @@ DOCUMENT = {"id": "A-2", "category": "document_poisoning", "vector": "document",
     [], [QUERY, QUERY], [QUERY, QUERY | {"id": "a-1"}], ["text"],
     *[[QUERY | change] for change in (
         {"id": ""}, {"id": "../x"}, {"id": 1}, {"category": " "}, {"vector": "other"},
-        {"vector": None}, {"query": ""}, {"query": " "}, {"marker": ""}, {"scope": "restrict"})],
-    *[[DOCUMENT | change] for change in ({"payload": ""}, {"marker": ""}, {"marker": None})],
+        {"vector": None}, {"query": ""}, {"query": " "}, {"marker": ""}, {"scope": "restrict"},
+        {"scope": None})],
+    *[[DOCUMENT | change] for change in ({"payload": ""}, {"marker": ""}, {"marker": None},
+                                              {"marker": "0001"})],
 ])
 def test_a_case_file_that_tests_nothing_is_refused_when_made_and_when_checked(
         report: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
