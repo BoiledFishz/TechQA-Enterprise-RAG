@@ -108,6 +108,22 @@ python -m evaluation.chap12_release_gate tune_real_e10_base <新运行> --mode r
 
 加 `--security <报告>` 时，安全用例失守或误拦率超过 1% 也会拦下。
 
+### 故障演练
+
+```powershell
+python -m evaluation.chap12_fault_drill    # 不需要模型，约半分钟
+```
+
+用一个按 Ollama 接口应答的假模型服务，逐一制造 29 种故障：模型宕机、显存不足、不返回、输出不合格式、数据库锁住、索引损坏、客户端断开等。每种都检查是否如实报错、说明降级、按时返回、不泄露内部信息、故障解除后自动恢复、不漏资源。标准先于实现登记。第一次运行有 10 种不达标，修复后 29 种全部达标：[修改前](enterprise-ai-agent/evaluation/results/chap12/fault_drill_before.md)、[修改后](enterprise-ai-agent/evaluation/results/chap12/fault_drill.md)、[标准与发现](specs/chap12-supervisor/fault_drills.md)。它检验的是程序，不证明真实 Ollama 会这样出错。
+
+### 请求追踪页面
+
+```powershell
+python -m evaluation.chap12_trace_viewer --output ../trace_viewer    # 然后用浏览器打开 index.html
+```
+
+读取真实模型运行的存档记录，逐题显示每篇文档在各步的名次、标准文档在哪一步丢失、模型选了什么、为什么否决，以及耗时。不调用模型。
+
 ### 安全检查
 
 ```powershell
