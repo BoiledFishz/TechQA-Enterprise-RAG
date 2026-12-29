@@ -842,6 +842,11 @@
 - F1 与延迟按未舍入的值比较；没有可比的作答时显示未测。
 - 门槛未改；历史回放重新生成后与提交版本逐字节一致。推算只含净胜与丢失两条，是该假设下完整规则通过率的上界。
 
+### 2026-12-28 按 Codex 对 32e66da 的复核修改（两项阻塞均属实）
+- 双方都作答的题只要缺一条 F1，整项检查原先变成“未测”并通过：现在缺任何一条都是 INVALID；只有确实没有共同作答时才显示未测。
+- 空字符串指纹原先可以相互匹配：现在必须是 64 位小写十六进制，否则 INVALID，`--allow-unverified` 也不放行；没有记录的旧运行按原约定处理。
+- 历史回放重新生成后与提交版本一致。
+
 ## 安全、七维评测、数据检查、自主循环（分支 agent-platform，叠在 release-gate 之上）
 ### 2026-12-27 实现与离线结果（登记见 `platform_plan.md`，提交 fd04361 早于实现）
 - 新增：`guard.py`、`security.py`、`service.py`、`integrity.py`、`loop_agent.py`；`evaluation/chap12_{security,data_audit,scorecard}.py`；准出检查的 `--security`、`--candidate-system`。契约 v6。
