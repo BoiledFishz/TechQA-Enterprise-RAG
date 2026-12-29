@@ -79,6 +79,13 @@ DIMENSIONS = {"nomic-embed-text": 768}
 
 
 def usable(vector: Any, dimension: int | None) -> bool:
+    try:
+        return _usable(vector, dimension)
+    except OverflowError:  # an integer too large for a float
+        return False
+
+
+def _usable(vector: Any, dimension: int | None) -> bool:
     return (isinstance(vector, list) and bool(vector)
             and (dimension is None or len(vector) == dimension)
             and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
@@ -131,8 +138,8 @@ class CountingReranker(TechQAReranker):
         return [found[key] for key in keys]
 
 
-def _parsed(text: str) -> Any:
+def _parsed(text: Any) -> Any:
     try:
         return json.loads(text)
-    except ValueError:
+    except (TypeError, ValueError):  # TypeError: the column is NULL
         return None

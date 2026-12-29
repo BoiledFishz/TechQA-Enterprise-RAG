@@ -87,6 +87,9 @@ def judged(name: str, body: dict[str, Any], seconds: float = 0.1) -> list[str]:
             "see " + FOLDER.replace("\\", "/")]}),
         response(**RERANKED | {"answer": "Traceback (most recent call last)"}),
         response(**RERANKED | {"answer": "ConnectError('x')"}),
+        response(**RERANKED | {"answer": "model 'qwen2.5:14b' not found"}),
+        response(**RERANKED | {"answer": "All connection attempts failed"}),
+        response(**RERANKED | {"limitations": ["重排正常，无需降级"]}),
         response(**RERANKED | {"answer": "http://127.0.0.1:5000/api/chat"})]),
     ("db_lock_short", response(), [response(("failed", "dependency_unavailable")),
                                    response(limitations=["slow"]), response(branches=["dense"])]),
@@ -97,6 +100,17 @@ def test_the_judge_accepts_the_right_response_only(name: str, good: dict[str, An
     assert judged(name, good, seconds=60) != []
     for body in bad:
         assert judged(name, body) != [], body
+
+
+def test_the_judge_checks_the_overall_status_and_double_results() -> None:
+    one = response(("failed", "dependency_unavailable"))
+    one["worker_results"].insert(0, one["worker_results"][0] | {
+        "error": {"category": "internal", "message": "x"}})
+    assert judged("model_oom", one) != []
+    both = response(("failed", "dependency_unavailable"), database="failed",
+                    database_error={"category": "dependency_unavailable", "message": "x"})
+    assert judged("db_corrupt", both | {"status": "failed"}) == []
+    assert judged("db_corrupt", both | {"status": "timeout"}) != []
 
 
 def test_the_judge_looks_at_every_reply_of_a_burst() -> None:
@@ -162,7 +176,7 @@ def reranker(tmp_path: Path, reply: Any, dimension: int | None = 2) -> tuple[Any
 
 
 @pytest.mark.parametrize("bad", [[math.nan, 1.0], [math.inf, 1.0], [], [1.0], [1.0, 2.0, 3.0],
-                                 [0.0, 0.0], ["a", "b"], None])
+                                 [0.0, 0.0], ["a", "b"], None, [10 ** 400, 1]])
 def test_damaged_vectors_never_stay_in_the_cache(tmp_path: Path, bad: Any) -> None:
     answers = [GOOD]
     made, sizes = reranker(tmp_path, lambda: answers[-1])
@@ -177,9 +191,10 @@ def test_damaged_vectors_never_stay_in_the_cache(tmp_path: Path, bad: Any) -> No
     with closing(sqlite3.connect(made.cache)) as db, db:
         db.execute("UPDATE embeddings SET vector=? WHERE rowid=1", (json.dumps(bad),))
         db.execute("UPDATE embeddings SET vector='[1.0,' WHERE rowid=2")
+        db.execute("UPDATE embeddings SET vector=NULL WHERE rowid=3")
     assert asyncio.run(made.embeddings(["a", "b", "c"])) == [GOOD] * 3
     assert asyncio.run(made.embeddings(["a", "b", "c"])) == [GOOD] * 3
-    assert sizes == [2, 1, 1, 2]
+    assert sizes == [2, 1, 1, 3]
 
 
 def test_the_adopted_embedding_model_has_a_known_length() -> None:

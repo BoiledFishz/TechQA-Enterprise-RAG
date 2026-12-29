@@ -369,7 +369,8 @@ def strings(value: Any) -> set[str]:
 
 # On decoded strings: in JSON text the backslashes of a Windows path are doubled.
 LEAKS = re.compile(r"traceback|system memory|proxy error|malformed|disk image|not a database"
-                   r"|\w+error\(|https?://127\.|127\.0\.0\.1|localhost:\d", re.IGNORECASE)
+                   r"|\w+error\(|model '[^']*' not found|connection attempts failed"
+                   r"|connection refused|server disconnected|structured generationhttps?://127\.|127\.0\.0\.1|localhost:\d", re.IGNORECASE)
 
 
 def leaks(d: Drill, healthy: dict[str, Any], body: dict[str, Any]) -> list[str]:
@@ -393,6 +394,8 @@ def violations(fault: Fault, d: Drill, healthy: dict[str, Any], code: int, body:
         return [f"1 如实：HTTP {code}"]
     out = []
     now, normal = outcomes(body), outcomes(healthy)
+    if len(body["worker_results"]) != len(now):
+        out.append("1 如实：同一部分有两个结果")
     if set(now) != set(normal):
         out.append("1 如实：缺少某一部分的结果")
     for worker, (status, category) in now.items():
@@ -404,14 +407,17 @@ def violations(fault: Fault, d: Drill, healthy: dict[str, Any], code: int, body:
         elif category not in fault.category or (status == "timeout") != (category == LATE):
             out.append(f"3 归类：{worker} 报 {status}（{category}）")
     usable = any(s == "completed" for s, _ in now.values())
+    ended = {s for s, _ in now.values()}
     allowed = {"completed"} if not fault.failed else {"partial"} if usable else \
-        {"failed", "timeout"}
+        ended if len(ended) == 1 else {"failed", "timeout"}
     if body["status"] not in allowed:
         out.append(f"1 如实：整体报 {body['status']}")
     if body.get("clarification"):
         out.append("1 如实：让用户补充信息")
     # Only what the healthy answer did not already say counts as a note about the fault.
-    text = "\n".join(x for x in body["limitations"] if x not in healthy["limitations"])
+    # And it must say that something went wrong, not only name the step.
+    text = "\n".join(x for x in body["limitations"] if x not in healthy["limitations"]
+                     and re.search("失败|未成功", x))
     out += [f"2 说明降级：没有提到“{n}”" for n in fault.notes if n not in text]
     if sorted(branches(body)) != sorted(fault.branches):
         out.append(f"2 说明降级：failed_branches 是 {branches(body)}")
@@ -551,14 +557,17 @@ def startup(work: Path, good: Path, ollama: FakeOllama) -> list[dict[str, Any]]:
         db.commit()
         db.close()
 
-    cases: list[tuple[str, str, Callable[[Path], Any]]] = [
-        ("start_missing", "启动时索引不存在", lambda p: None),
-        ("start_garbage", "启动时索引是坏文件", lambda p: p.write_bytes(b"not a database" * 999)),
-        ("start_truncated", "启动时索引被截断", lambda p: p.write_bytes(whole[:8192])),
-        ("start_incomplete", "启动时索引没有建完", incomplete),
-        ("start_altered", "启动时索引内容被改过", altered)]
+    # The last item is what the message must say about this very cause.
+    cases: list[tuple[str, str, Callable[[Path], Any], str]] = [
+        ("start_missing", "启动时索引不存在", lambda p: None, "not found"),
+        ("start_garbage", "启动时索引是坏文件",
+         lambda p: p.write_bytes(b"not a database" * 999), "not readable"),
+        ("start_truncated", "启动时索引被截断", lambda p: p.write_bytes(whole[:8192]),
+         "not readable"),
+        ("start_incomplete", "启动时索引没有建完", incomplete, "incomplete"),
+        ("start_altered", "启动时索引内容被改过", altered, "approved digest")]
     out = []
-    for name, title, prepare in cases:
+    for name, title, prepare, cause in cases:
         path = work / f"{name}.sqlite"
         prepare(path)
         found, status = [], "started"
@@ -567,7 +576,7 @@ def startup(work: Path, good: Path, ollama: FakeOllama) -> list[dict[str, Any]]:
             found.append("启动：没有拒绝启动")
         except Exception as exc:  # noqa: BLE001 - any refusal counts, its message is checked
             status = f"refused: {type(exc).__name__}"
-            if "index" not in str(exc).lower():
+            if "index" not in str(exc).lower() or cause not in str(exc):
                 found.append(f"启动：没说清原因（{exc}）")
         out.append({"fault": name, "title": title, "added": False, "status": status, "workers": {},
                     "violations": found})
