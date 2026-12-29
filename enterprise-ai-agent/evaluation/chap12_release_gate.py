@@ -337,7 +337,8 @@ def main() -> None:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # An unreadable run must never look like BLOCK (1) or PASS (0).
         report = {"mode": args.mode, "verdict": "INVALID", "security": "not evaluated",
-                  "problems": [f"cannot read the runs or the security report: {type(exc).__name__}: {exc}"]}
+                  "problems": ["cannot read the runs or the security report: "
+                               f"{type(exc).__name__}: {exc}"]}
     report = {"base": args.base, "candidate": args.candidate} | report
     if args.json:
         args.json.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", "utf-8")
