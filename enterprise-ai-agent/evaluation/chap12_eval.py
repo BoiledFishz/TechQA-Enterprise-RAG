@@ -557,6 +557,11 @@ async def main_async(args: argparse.Namespace) -> None:
         "git_commit": git_commit(), "run_metadata": meta,
         "tasks_file_sha256": __import__("hashlib").sha256(
             (folder / "mixed_tasks.jsonl").read_bytes()).hexdigest(),
+        # Line endings normalised, so that a checkout setting does not look like a change.
+        "gold_file_sha256": __import__("hashlib").sha256((folder / "mixed_gold.jsonl")
+            .read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
+        "scoring_sha256": __import__("hashlib").sha256(
+            __import__("inspect").getsource(Scorer).encode()).hexdigest(),
         "ci_method": "task-level percentile bootstrap (2000 draws) of per-task means over "
                      "repeats",
         "system_order": "rotated per task and repeat (cache warm-up is not system-specific)",

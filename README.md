@@ -89,6 +89,18 @@ Invoke-RestMethod http://127.0.0.1:8765/v1/chap12/analyze -Method Post -ContentT
 | 错在哪里？ | 112 道可回答题错 65 道：44 道在模型看到证据前就丢了标准文档，17 道证据已给出但没选中 |
 | 单独改善一层够吗？ | 不够。换更好的重排后排序层损失从 22 降到 12，答对数不变；直接给标准文档也只对 71/112 |
 
+### 准出检查
+
+改动能不能替换当前版本，用一条命令判断（只读两次评测的记录，不调用模型）：
+
+```powershell
+# 在 enterprise-ai-agent 目录下
+python -m evaluation.chap12_release_gate tune_real_e10_base <新运行> --mode upgrade      # 声称变好了
+python -m evaluation.chap12_release_gate tune_real_e10_base <新运行> --mode regression   # 声称没变，如重构、换依赖版本
+```
+
+退出码 0 通过，1 拦下，2 两次运行不可比（题集文件、金标或评分代码不同，题目不同，记录重复或格式不对，错误过多）。用历史运行回放，25 次比较的结论与当时一致；150 题时，真实净增 5 题的改动只有约一半机会通过，所以“没采用”不等于“没效果”。推算与假设见 [gate_history.md](enterprise-ai-agent/evaluation/results/chap12/gate_history.md)。
+
 局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 
 ---

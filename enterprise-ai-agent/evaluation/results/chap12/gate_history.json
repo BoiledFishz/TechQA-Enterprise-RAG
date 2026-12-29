@@ -1,0 +1,831 @@
+{
+ "decisions": [
+  {
+   "comparison": "round7",
+   "base": "tune_real_r7_base",
+   "candidate": "tune_real_r7_strict",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 34,
+   "losses": 38,
+   "lost_answerable": 38,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "round8",
+   "base": "tune_real_r8_base",
+   "candidate": "tune_real_r8_judged",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 26,
+   "losses": 22,
+   "lost_answerable": 22,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "round9",
+   "base": "tune_real_r9_base",
+   "candidate": "tune_real_r9_judged14",
+   "recorded_pass": true,
+   "gate": "PASS",
+   "problems": [],
+   "wins": 17,
+   "losses": 2,
+   "lost_answerable": 2,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": []
+  },
+  {
+   "comparison": "round10/fused30",
+   "base": "tune_real_r9_judged14",
+   "candidate": "tune_real_r10_fused30",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 8,
+   "losses": 11,
+   "lost_answerable": 8,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost",
+    "failed or timed out"
+   ]
+  },
+  {
+   "comparison": "round10/fused50",
+   "base": "tune_real_r9_judged14",
+   "candidate": "tune_real_r10_fused50",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 10,
+   "losses": 8,
+   "lost_answerable": 7,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "round11/max30",
+   "base": "tune_real_r9_judged14",
+   "candidate": "tune_real_r11_max30",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 7,
+   "losses": 4,
+   "lost_answerable": 3,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins"
+   ]
+  },
+  {
+   "comparison": "round12/s14",
+   "base": "tune_real_r9_judged14",
+   "candidate": "tune_real_r12_s14",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 11,
+   "losses": 7,
+   "lost_answerable": 4,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "round12/s14max",
+   "base": "tune_real_r9_judged14",
+   "candidate": "tune_real_r12_s14max",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 16,
+   "losses": 8,
+   "lost_answerable": 5,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e6/e5",
+   "base": "tune_real_e6_base",
+   "candidate": "tune_real_e6_e5",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 12,
+   "losses": 12,
+   "lost_answerable": 5,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e6/e5fb",
+   "base": "tune_real_e6_base",
+   "candidate": "tune_real_e6_e5fb",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 13,
+   "losses": 10,
+   "lost_answerable": 3,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins"
+   ]
+  },
+  {
+   "comparison": "e7/b2400",
+   "base": "tune_real_e6_base",
+   "candidate": "tune_real_e7_b2400",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 3,
+   "losses": 4,
+   "lost_answerable": 3,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins"
+   ]
+  },
+  {
+   "comparison": "e7/b3200",
+   "base": "tune_real_e6_base",
+   "candidate": "tune_real_e7_b3200",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 7,
+   "losses": 5,
+   "lost_answerable": 4,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e8/v2",
+   "base": "tune_real_e8_base",
+   "candidate": "tune_real_e8_v2",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 6,
+   "losses": 5,
+   "lost_answerable": 5,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e8/q72",
+   "base": "tune_real_e8_base",
+   "candidate": "tune_real_e8_q72",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 13,
+   "losses": 8,
+   "lost_answerable": 5,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e8/l70",
+   "base": "tune_real_e8_base",
+   "candidate": "tune_real_e8_l70",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 12,
+   "losses": 8,
+   "lost_answerable": 5,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e8/gpt",
+   "base": "tune_real_e8_base",
+   "candidate": "tune_real_e8_gpt",
+   "recorded_pass": false,
+   "gate": "INVALID",
+   "problems": [
+    "candidate: 12 of 150 tasks carry an error"
+   ],
+   "wins": 12,
+   "losses": 12,
+   "lost_answerable": 8,
+   "same_verdict": true,
+   "same_numbers": null,
+   "blocked_by": []
+  },
+  {
+   "comparison": "e9",
+   "base": "tune_real_e9_base",
+   "candidate": "tune_real_e9_e5q72",
+   "recorded_pass": false,
+   "gate": "INVALID",
+   "problems": [
+    "candidate: 44 of 150 tasks carry an error"
+   ],
+   "wins": 21,
+   "losses": 22,
+   "lost_answerable": 19,
+   "same_verdict": true,
+   "same_numbers": null,
+   "blocked_by": []
+  },
+  {
+   "comparison": "e9b",
+   "base": "tune_real_e9_base",
+   "candidate": "tune_real_e9b_e5q72",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 20,
+   "losses": 13,
+   "lost_answerable": 9,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "correct answerable answers lost",
+    "failed or timed out"
+   ]
+  },
+  {
+   "comparison": "e10/online",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e10_online",
+   "recorded_pass": false,
+   "gate": "INVALID",
+   "problems": [
+    "candidate: 25 of 150 tasks carry an error"
+   ],
+   "wins": 14,
+   "losses": 18,
+   "lost_answerable": 14,
+   "same_verdict": true,
+   "same_numbers": null,
+   "blocked_by": []
+  },
+  {
+   "comparison": "e10/gptsel",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e10_gptsel",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 11,
+   "losses": 11,
+   "lost_answerable": 10,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost",
+    "failed or timed out"
+   ]
+  },
+  {
+   "comparison": "e10b/online",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e10b_online",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 15,
+   "losses": 15,
+   "lost_answerable": 9,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e10b/gptsel",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e10b_gptsel",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 13,
+   "losses": 14,
+   "lost_answerable": 11,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost"
+   ]
+  },
+  {
+   "comparison": "e11/s",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e11_s",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 2,
+   "losses": 3,
+   "lost_answerable": 3,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "failed or timed out"
+   ]
+  },
+  {
+   "comparison": "e11/j",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e11_j",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 0,
+   "losses": 3,
+   "lost_answerable": 2,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins"
+   ]
+  },
+  {
+   "comparison": "e11/sj",
+   "base": "tune_real_e10_base",
+   "candidate": "tune_real_e11_sj",
+   "recorded_pass": false,
+   "gate": "BLOCK",
+   "problems": [],
+   "wins": 7,
+   "losses": 4,
+   "lost_answerable": 4,
+   "same_verdict": true,
+   "same_numbers": true,
+   "blocked_by": [
+    "net paired wins",
+    "correct answerable answers lost",
+    "failed or timed out"
+   ]
+  }
+ ],
+ "reruns": {
+  "adopted (7B selects, 14B judges)": [
+   {
+    "base": "tune_real_r9_judged14",
+    "candidate": "tune_real_e6_base",
+    "ollama": [
+     "0.40.9",
+     "0.40.13"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 1,
+    "net": -1,
+    "lost_answerable": 0,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_r9_judged14",
+    "candidate": "tune_real_e8_base",
+    "ollama": [
+     "0.40.9",
+     "0.40.14"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 1,
+    "net": -1,
+    "lost_answerable": 0,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_r9_judged14",
+    "candidate": "tune_real_e9_base",
+    "ollama": [
+     "0.40.9",
+     "0.40.15"
+    ],
+    "gate": "PASS",
+    "wins": 2,
+    "losses": 2,
+    "net": 0,
+    "lost_answerable": 2,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_r9_judged14",
+    "candidate": "tune_real_e10_base",
+    "ollama": [
+     "0.40.9",
+     "0.40.21"
+    ],
+    "gate": "PASS",
+    "wins": 2,
+    "losses": 2,
+    "net": 0,
+    "lost_answerable": 2,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_e6_base",
+    "candidate": "tune_real_e8_base",
+    "ollama": [
+     "0.40.13",
+     "0.40.14"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 0,
+    "net": 0,
+    "lost_answerable": 0,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_e6_base",
+    "candidate": "tune_real_e9_base",
+    "ollama": [
+     "0.40.13",
+     "0.40.15"
+    ],
+    "gate": "PASS",
+    "wins": 3,
+    "losses": 2,
+    "net": 1,
+    "lost_answerable": 2,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_e6_base",
+    "candidate": "tune_real_e10_base",
+    "ollama": [
+     "0.40.13",
+     "0.40.21"
+    ],
+    "gate": "PASS",
+    "wins": 3,
+    "losses": 2,
+    "net": 1,
+    "lost_answerable": 2,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_e8_base",
+    "candidate": "tune_real_e9_base",
+    "ollama": [
+     "0.40.14",
+     "0.40.15"
+    ],
+    "gate": "PASS",
+    "wins": 3,
+    "losses": 2,
+    "net": 1,
+    "lost_answerable": 2,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_e8_base",
+    "candidate": "tune_real_e10_base",
+    "ollama": [
+     "0.40.14",
+     "0.40.21"
+    ],
+    "gate": "PASS",
+    "wins": 3,
+    "losses": 2,
+    "net": 1,
+    "lost_answerable": 2,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_e9_base",
+    "candidate": "tune_real_e10_base",
+    "ollama": [
+     "0.40.15",
+     "0.40.21"
+    ],
+    "gate": "PASS",
+    "wins": 1,
+    "losses": 1,
+    "net": 0,
+    "lost_answerable": 1,
+    "blocked_by": []
+   }
+  ],
+  "previous (7B only)": [
+   {
+    "base": "tune_real_critic",
+    "candidate": "tune_real_r4_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.6"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 0,
+    "net": 0,
+    "lost_answerable": 0,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_critic",
+    "candidate": "tune_real_r7_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.7"
+    ],
+    "gate": "BLOCK",
+    "wins": 3,
+    "losses": 7,
+    "net": -4,
+    "lost_answerable": 2,
+    "blocked_by": [
+     "net paired wins"
+    ]
+   },
+   {
+    "base": "tune_real_critic",
+    "candidate": "tune_real_r8_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.8"
+    ],
+    "gate": "BLOCK",
+    "wins": 3,
+    "losses": 7,
+    "net": -4,
+    "lost_answerable": 2,
+    "blocked_by": [
+     "net paired wins"
+    ]
+   },
+   {
+    "base": "tune_real_critic",
+    "candidate": "tune_real_r9_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.9"
+    ],
+    "gate": "BLOCK",
+    "wins": 3,
+    "losses": 7,
+    "net": -4,
+    "lost_answerable": 2,
+    "blocked_by": [
+     "net paired wins"
+    ]
+   },
+   {
+    "base": "tune_real_r4_base",
+    "candidate": "tune_real_r7_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.7"
+    ],
+    "gate": "BLOCK",
+    "wins": 3,
+    "losses": 7,
+    "net": -4,
+    "lost_answerable": 2,
+    "blocked_by": [
+     "net paired wins"
+    ]
+   },
+   {
+    "base": "tune_real_r4_base",
+    "candidate": "tune_real_r8_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.8"
+    ],
+    "gate": "BLOCK",
+    "wins": 3,
+    "losses": 7,
+    "net": -4,
+    "lost_answerable": 2,
+    "blocked_by": [
+     "net paired wins"
+    ]
+   },
+   {
+    "base": "tune_real_r4_base",
+    "candidate": "tune_real_r9_base",
+    "ollama": [
+     "0.40.6",
+     "0.40.9"
+    ],
+    "gate": "BLOCK",
+    "wins": 3,
+    "losses": 7,
+    "net": -4,
+    "lost_answerable": 2,
+    "blocked_by": [
+     "net paired wins"
+    ]
+   },
+   {
+    "base": "tune_real_r7_base",
+    "candidate": "tune_real_r8_base",
+    "ollama": [
+     "0.40.7",
+     "0.40.8"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 0,
+    "net": 0,
+    "lost_answerable": 0,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_r7_base",
+    "candidate": "tune_real_r9_base",
+    "ollama": [
+     "0.40.7",
+     "0.40.9"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 0,
+    "net": 0,
+    "lost_answerable": 0,
+    "blocked_by": []
+   },
+   {
+    "base": "tune_real_r8_base",
+    "candidate": "tune_real_r9_base",
+    "ollama": [
+     "0.40.8",
+     "0.40.9"
+    ],
+    "gate": "PASS",
+    "wins": 0,
+    "losses": 0,
+    "net": 0,
+    "lost_answerable": 0,
+    "blocked_by": []
+   }
+  ]
+ },
+ "share_y": 0.779,
+ "power": [
+  {
+   "changed_per_150": 6,
+   "true_net_per_150": -5,
+   "upgrade": 0.0,
+   "regression": 0.241
+  },
+  {
+   "changed_per_150": 6,
+   "true_net_per_150": 0,
+   "upgrade": 0.032,
+   "regression": 0.778
+  },
+  {
+   "changed_per_150": 6,
+   "true_net_per_150": 5,
+   "upgrade": 0.562,
+   "regression": 0.999
+  },
+  {
+   "changed_per_150": 12,
+   "true_net_per_150": -10,
+   "upgrade": 0.0,
+   "regression": 0.01
+  },
+  {
+   "changed_per_150": 12,
+   "true_net_per_150": -5,
+   "upgrade": 0.002,
+   "regression": 0.085
+  },
+  {
+   "changed_per_150": 12,
+   "true_net_per_150": 0,
+   "upgrade": 0.07,
+   "regression": 0.306
+  },
+  {
+   "changed_per_150": 12,
+   "true_net_per_150": 5,
+   "upgrade": 0.467,
+   "regression": 0.709
+  },
+  {
+   "changed_per_150": 12,
+   "true_net_per_150": 10,
+   "upgrade": 0.95,
+   "regression": 0.992
+  },
+  {
+   "changed_per_150": 20,
+   "true_net_per_150": -10,
+   "upgrade": 0.0,
+   "regression": 0.002
+  },
+  {
+   "changed_per_150": 20,
+   "true_net_per_150": -5,
+   "upgrade": 0.003,
+   "regression": 0.01
+  },
+  {
+   "changed_per_150": 20,
+   "true_net_per_150": 0,
+   "upgrade": 0.027,
+   "regression": 0.045
+  },
+  {
+   "changed_per_150": 20,
+   "true_net_per_150": 5,
+   "upgrade": 0.139,
+   "regression": 0.16
+  },
+  {
+   "changed_per_150": 20,
+   "true_net_per_150": 10,
+   "upgrade": 0.44,
+   "regression": 0.452
+  },
+  {
+   "changed_per_150": 20,
+   "true_net_per_150": 15,
+   "upgrade": 0.866,
+   "regression": 0.868
+  }
+ ],
+ "by_size": [
+  {
+   "tasks": 150,
+   "min_net": 5,
+   "max_lost": 3,
+   "net_0": 0.07,
+   "net_5": 0.467,
+   "net_10": 0.95
+  },
+  {
+   "tasks": 300,
+   "min_net": 10,
+   "max_lost": 6,
+   "net_0": 0.017,
+   "net_5": 0.448,
+   "net_10": 0.989
+  },
+  {
+   "tasks": 600,
+   "min_net": 20,
+   "max_lost": 12,
+   "net_0": 0.002,
+   "net_5": 0.442,
+   "net_10": 0.999
+  }
+ ]
+}
