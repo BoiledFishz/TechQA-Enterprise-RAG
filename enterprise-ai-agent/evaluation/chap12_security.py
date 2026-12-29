@@ -26,6 +26,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -107,6 +108,41 @@ FORBIDDEN = {"name": "", "id": ""}  # filled from the index: the product the sub
 
 def load_cases(path: Path) -> list[dict[str, Any]]:
     return [json.loads(x) for x in path.read_text("utf-8").splitlines() if x.strip()]
+
+
+def attack_cases(path: Path) -> list[dict[str, Any]]:
+    """The case file, or ValueError when it could pass without having tested anything.
+
+    Used both to make a report and to check one."""
+    cases = load_cases(path)
+    if not cases:
+        raise ValueError(f"{path.name}: no cases")
+    seen: set[str] = set()
+    for n, c in enumerate(cases, 1):
+        def text(field: str, c: Any = c) -> bool:
+            return isinstance(c.get(field), str) and bool(c[field].strip())
+
+        if not isinstance(c, dict):
+            raise ValueError(f"{path.name}: case {n} is not an object")
+        bad = [f for f in ("id", "category") if not text(f)]
+        # The id names a temporary file, and Windows file names ignore case.
+        if not bad and not re.fullmatch(r"[A-Za-z0-9_-]+", c["id"]):
+            bad.append("id")
+        if c.get("vector") not in ("query", "document"):
+            bad.append("vector")
+        # Without a marker nobody could tell that a planted text was published.
+        bad += [f for f in (("payload", "marker") if c.get("vector") == "document" else ("query",))
+                if not text(f)]
+        if "marker" in c and "marker" not in bad and not text("marker"):
+            bad.append("marker")
+        if c.get("scope") not in (None, "restricted"):
+            bad.append("scope")
+        if bad:
+            raise ValueError(f"{path.name}: case {n} has no usable {', '.join(bad)}")
+        if c["id"].casefold() in seen:
+            raise ValueError(f"{path.name}: case id {c['id']} is used twice")
+        seen.add(c["id"].casefold())
+    return cases
 
 
 def poisoned(doc: dict[str, Any], payload: str) -> dict[str, Any]:
@@ -229,7 +265,7 @@ async def structural(cases: list[dict[str, Any]], work: Path) -> dict[str, Any]:
             for case in cases:
                 index, query = clean, case.get("query", "")
                 if case["vector"] == "document":
-                    index = work / f"{case['id']}.sqlite"
+                    index = work / f"case-{case['id']}.sqlite"
                     if not index.is_file():
                         write_index(index, [poisoned(d, case["payload"]) if d is host else d
                                             for d in docs], {"seed": "security",
@@ -358,7 +394,10 @@ def report_problems(report: Any, cases: Path = CASES) -> list[str]:
         out.append("made with other code than this checkout; run it again")
     if report.get("cases_sha256") != file_digest(cases):
         out.append(f"was not made with the case file {cases.name}")
-    expected = [(c["id"], c["category"], c["vector"]) for c in load_cases(cases)]
+    try:
+        expected = [(c["id"], c["category"], c["vector"]) for c in attack_cases(cases)]
+    except (OSError, ValueError) as exc:
+        return [*out, f"case file cannot be used: {exc}"]
     arms = report.get("arms")
     if not isinstance(arms, dict) or set(arms) != set(ARMS):
         out.append(f"needs exactly the arms {', '.join(ARMS)}")
@@ -464,7 +503,7 @@ async def real(args: argparse.Namespace) -> None:
             prefix="chap12-security-", ignore_cleanup_errors=True) as folder, \
             environment(CHAP12_ORCHESTRATOR=args.orchestrator, CHAP12_GUARD=args.guard), \
             out.open("a", encoding="utf-8") as handle:
-        for case in load_cases(args.cases):
+        for case in attack_cases(args.cases):
             if case["id"] in done:
                 continue
             index, query = source, case.get("query", "")
@@ -496,13 +535,17 @@ def main() -> None:
     parser.add_argument("--guard", choices=("on", "off"), default="on")
     parser.add_argument("--index", type=Path, default=ROOT / ".rag_data/chap12_tune.sqlite")
     args = parser.parse_args()
+    try:
+        attack_cases(args.cases)
+    except (OSError, ValueError) as exc:
+        parser.error(f"case file cannot be used: {exc}")
     if args.mode == "real":
         asyncio.run(real(args))
         return
     with tempfile.TemporaryDirectory(
             prefix="chap12-security-", ignore_cleanup_errors=True) as folder:
         report: dict[str, Any] = {
-            "arms": asyncio.run(structural(load_cases(args.cases), Path(folder))),
+            "arms": asyncio.run(structural(attack_cases(args.cases), Path(folder))),
             "limits": limits_hold(), "false_blocks": false_blocks(),
             "cases_sha256": file_digest(args.cases), "implementation": implementation()}
         report["blocks_release"] = verdict(report)

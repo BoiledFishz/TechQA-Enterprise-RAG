@@ -138,7 +138,10 @@ def main() -> None:
     parser.add_argument("--security", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
-    security = json.loads(args.security.read_text("utf-8")) if args.security else None
+    try:
+        security = json.loads(args.security.read_text("utf-8")) if args.security else None
+    except (OSError, ValueError) as exc:
+        parser.error(f"security report cannot be read: {exc}")
     if args.security:
         from evaluation.chap12_security import report_problems
 

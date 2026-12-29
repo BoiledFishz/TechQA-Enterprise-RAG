@@ -304,7 +304,8 @@ def with_security(report: dict[str, Any], security: Any, cases: Path | None = No
     reasons = verdict(security)
     if reasons and report["verdict"] == "PASS":
         report = report | {"verdict": "BLOCK"}
-    return report | {"security": reasons or "passed (structural: obedient stand-in model, cases "
+    return report | {"security": reasons or "passed (structural: obedient stand-in model, "
+                     f"{security['arms']['supervisor/on']['cases']} cases, "
                      f"{security['cases_sha256'][:12]})"}
 
 
@@ -322,6 +323,8 @@ def main() -> None:
                         help="accept a run that does not record its task file")
     parser.add_argument("--json", type=Path, default=None, help="also write the report here")
     args = parser.parse_args()
+    if args.security_cases is not None and args.security is None:
+        parser.error("--security-cases needs --security")
     try:
         base, candidate = read(args.base, args.system), read(
             args.candidate, args.candidate_system or args.system)
