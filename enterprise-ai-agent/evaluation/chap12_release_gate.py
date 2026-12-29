@@ -11,6 +11,8 @@ INVALID, checked first and in both modes:
     --allow-unverified accepts a missing fingerprint, never a different one;
   - gold file or scoring code differ. Runs before 2026-12-28 did not record these: the report
     then lists them as unverified;
+  - a fingerprint is recorded but is not a SHA-256 (an empty one proves nothing);
+  - token F1 is missing for some of the tasks both runs answered;
   - a record is malformed: wrong type, unknown status, a text where a truth value belongs;
   - no records, or a task recorded twice;
   - the runs do not hold exactly the same tasks with the same types and answerability;
@@ -36,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import statistics
 import sys
 from collections import Counter
@@ -95,7 +98,12 @@ def provenance(base: dict[str, Any], candidate: dict[str, Any], allow_unverified
     wrong, unverified = [], []
     for name in FINGERPRINT:
         a, b = base.get(name), candidate.get(name)
-        if a is not None and b is not None:
+        bad = [v for v in (a, b) if v is not None and not (
+            isinstance(v, str) and re.fullmatch(r"[a-z0-9_]+" if name == "split"
+                                                else r"[0-9a-f]{64}", v))]
+        if bad:
+            wrong.append(f"{name} is recorded but not usable: {bad[0]!r:.40}")
+        elif a is not None and b is not None:
             if a != b:
                 wrong.append(f"{name} differs: {str(a)[:12]} / {str(b)[:12]}")
         else:
@@ -183,7 +191,21 @@ def problems(base: list[Row], candidate: list[Row]) -> list[str]:
                    f"{len(set(b) - set(a))} only in the candidate")
     elif a != b:
         out.append("same task ids but different types or labels")
+    if out:
+        return out
+    # One missing value must not turn the whole F1 check into "not measured".
+    old, new = {key(r): r for r in base}, {key(r): r for r in candidate}
+    for name, rows in (("baseline", old), ("candidate", new)):
+        gaps = [k[0] for k in both_answered(old, new) if rows[k]["score"].get("token_f1") is None]
+        if gaps:
+            out.append(f"{name}: no token F1 for {len(gaps)} of the tasks both runs answered, "
+                       f"e.g. {gaps[0]}")
     return out
+
+
+def both_answered(a: dict[Key, Row], b: dict[Key, Row]) -> list[Key]:
+    return [k for k in a if a[k]["score"].get("answerable") and a[k]["published"]
+            and b[k]["published"]]
 
 
 def measure(base: list[Row], candidate: list[Row]) -> dict[str, Any]:
@@ -194,13 +216,11 @@ def measure(base: list[Row], candidate: list[Row]) -> dict[str, Any]:
 
     wins = [k for k in a if not ok(a[k]) and ok(b[k])]
     losses = [k for k in a if ok(a[k]) and not ok(b[k])]
-    both = [k for k in a if a[k]["score"].get("answerable") and a[k]["published"]
-            and b[k]["published"]]
+    both = both_answered(a, b)
 
     def f1(rows: dict[Key, Row]) -> float | None:
-        """None: nothing to compare, or a run from before token F1 was recorded."""
-        values = [rows[k]["score"].get("token_f1") for k in both]
-        return statistics.fmean(values) if values and None not in values else None
+        """None: no task was answered by both (`problems` refuses missing values)."""
+        return statistics.fmean(rows[k]["score"]["token_f1"] for k in both) if both else None
 
     def wrongly_answered(rows: dict[Key, Row]) -> int:
         return sum(1 for r in rows.values()

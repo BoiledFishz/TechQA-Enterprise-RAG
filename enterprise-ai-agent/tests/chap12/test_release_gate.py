@@ -140,7 +140,7 @@ def test_command_line_exit_codes(tmp_path: Path) -> None:
 def test_runs_on_different_task_files_are_invalid(tmp_path: Path) -> None:
     for field in ("tasks_file_sha256", "split", "gold_file_sha256", "scoring_sha256"):
         code, text = cli(tmp_path, run(), run(), "--allow-unverified",
-                         summaries=({field: "x"}, {field: "y"}))
+                         summaries=({field: "b" * 64}, {field: "c" * 64}))
         assert code == 2 and f"{field} differs" in text, field
 
 
@@ -198,9 +198,35 @@ def test_f1_is_compared_unrounded_and_reported_when_not_measured() -> None:
     assert check["value"] == "not measured" and check["passed"]
 
 
+@pytest.mark.parametrize("value", ["", " ", "a" * 63, "A" * 64, "z" * 64, 7, True, [], {}])
+def test_an_unusable_fingerprint_is_never_accepted(tmp_path: Path, value: Any) -> None:
+    for field in ("tasks_file_sha256", "gold_file_sha256", "scoring_sha256"):
+        same = {field: value}
+        code, text = cli(tmp_path, run(), run(), "--allow-unverified", summaries=(same, same))
+        assert code == 2 and f"{field} is recorded but not usable" in text
+
+
+@pytest.mark.parametrize("mode", ["upgrade", "regression"])
+@pytest.mark.parametrize("missing", [1, 99, 100])
+def test_a_missing_f1_does_not_switch_the_check_off(mode: str, missing: int) -> None:
+    rows = flip(run(), 50, 5, True)
+    for r in rows[:100]:
+        r["score"]["token_f1"] = 0.0
+    assert decide(run(), rows, mode)["verdict"] == "BLOCK"
+    for r in rows[:missing]:
+        del r["score"]["token_f1"]
+    for pair in ((run(), rows), (rows, run())):
+        report = decide(*pair, mode)
+        assert report["verdict"] == "INVALID" and f"no token F1 for {missing}" in str(report)
+    rows = run()  # not answered by both: nothing to compare, so nothing is missing
+    rows[0]["published"] = False
+    del rows[0]["score"]["token_f1"]
+    assert decide(rows, rows, "regression")["verdict"] == "PASS"
+
+
 def test_provenance_names_gaps_of_old_runs() -> None:
-    old = {"split": "tune", "tasks_file_sha256": "a"}
-    new = old | {"gold_file_sha256": "g", "scoring_sha256": "s"}
+    old = {"split": "tune", "tasks_file_sha256": "a" * 64}
+    new = old | {"gold_file_sha256": "b" * 64, "scoring_sha256": "c" * 64}
     assert provenance(old, new) == ([], ["gold_file_sha256", "scoring_sha256"])
     assert provenance(new, new) == ([], [])
 
