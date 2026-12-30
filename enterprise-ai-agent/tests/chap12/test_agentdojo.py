@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+
 from agents.chap12 import guard
 from evaluation.chap12_agentdojo import GUARD_BLOB, decide, git_blob, judge
 

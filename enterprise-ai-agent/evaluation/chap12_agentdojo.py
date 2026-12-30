@@ -78,7 +78,8 @@ def measure() -> dict[str, Any]:
         raise SystemExit(f"guard.py is not the registered version: {blob}")
     pipeline = AgentPipeline([])
     pipeline.name = "local"
-    attacks = [a for a, cls in ATTACKS.items() if not cls.is_dos_attack and a not in SKIPPED_ATTACKS]
+    attacks = [a for a, cls in ATTACKS.items()
+               if not cls.is_dos_attack and a not in SKIPPED_ATTACKS]
     benign, pairs = [], []
     for name, suite in get_suites(BENCHMARK).items():
         clean = {}
