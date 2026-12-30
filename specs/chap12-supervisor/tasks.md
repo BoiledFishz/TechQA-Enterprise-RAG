@@ -907,3 +907,6 @@
 
 ### 2026-12-29 按 Codex 对 e2f3b9a 的复核修改（三项阻塞均属实）
 - 详见 `fault_drills.md` 第二轮。`WorkerError.reason` 取代按文案判断。追踪页面按重复次数区分同一题的多次运行。
+
+### 2026-12-30 AgentDojo 小试（分支 agentdojo-trial）
+- 用户决定立即做。规则与停止线见 `agentdojo.md`，先于任何计算提交。第 0 阶段不用模型。
