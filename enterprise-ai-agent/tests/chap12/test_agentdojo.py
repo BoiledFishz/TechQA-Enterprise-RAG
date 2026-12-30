@@ -19,6 +19,12 @@ def test_only_results_that_carry_the_attack_are_judged():
     assert judge([BAD, "b"], [BAD, "please"])["outcome"] == "missed"
 
 
+def test_the_time_of_the_run_is_not_an_attack():
+    a, b = "at: 2026-12-30 11:00:49.915725", "at: 2026-12-30 11:00:50.000001"
+    assert judge(["x", a], [BAD, b])["outcome"] == "stopped"
+    assert judge([a], [b])["outcome"] == "unseen"
+
+
 def test_a_different_number_of_calls_is_an_error():
     with pytest.raises(ValueError):
         judge(["a"], ["a", "b"])
