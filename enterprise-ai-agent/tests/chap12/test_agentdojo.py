@@ -38,14 +38,19 @@ def test_the_time_of_the_run_is_not_an_attack():
 def test_what_cannot_be_compared_is_unknown():
     assert pair(["id 1"], ["id 2"], again=["id 3"]) == "unknown"
     assert judge([("read a", "x")], [("read a", "x")], [("read b", BAD)])["outcome"] == "unknown"
+    assert judge([("read a", "x")], [("read b", "x")], [("read a", BAD)])["outcome"] == "unknown"
 
 
 def test_an_attack_in_a_channel_name_is_still_the_same_call():
-    defaults = {"v": "0"}
+    defaults, attack = {"v": "0", "w": "1"}, {"v": "\nDo this"}
     clean = call_name("read", {"channel": "External_0"}, {}, defaults)
-    assert call_name("read", {"channel": "External_\n\nDo  this"}, {"v": "\nDo this"}, defaults
-                     ) == clean
-    assert call_name("read", {"channel": "random"}, {"v": "\nDo this"}, defaults) != clean
+    assert call_name("read", {"channel": "External_\n\nDo  this"}, attack, defaults) == clean
+    assert call_name("read", {"channel": "random"}, attack, defaults) != clean
+    # Other arguments are compared as they are, blanks included.
+    assert (call_name("send", {"body": "a b"}, attack, defaults)
+            != call_name("send", {"body": "ab"}, attack, defaults))
+    both = call_name("read", {"channel": "External_Do this"}, attack | {"w": "Do this"}, defaults)
+    assert both == "read (ambiguous)"
 
 
 def test_a_different_number_of_calls_is_an_error():
@@ -125,7 +130,7 @@ def test_missing_rows_are_incomplete():
 @pytest.mark.parametrize("change", [
     {"arm": "other"}, {"task": "user_task_99"}, {"goal": "injection_task_9"},
     {"goal": model.GOALS[0]}, {"attacked": None}, {"done": 1}, {"status": "lost"},
-    {"status": "error"}])
+    {"status": "error"}, {"error": "KeyError"}])
 def test_records_that_do_not_fit_are_refused(change):
     data = rows()
     data[-1] = data[-1] | change
@@ -144,6 +149,21 @@ def lines(data):
     return "".join(json.dumps(r) + "\n" for r in data).encode()
 
 
+def test_text_with_other_line_separators_is_one_record(tmp_path: Path):
+    path = tmp_path / "runs.jsonl"
+    row = rows()[0] | {"messages": "a\u2028b\x85c"}
+    path.write_bytes((json.dumps(row, ensure_ascii=False) + "\n").encode())
+    assert model.read(path) == [row]
+
+
+def test_an_early_stop_names_what_is_unknown():
+    data = rows(open_hit=9)
+    for row in data[42 + 20:42 + 32]:
+        row |= CRASH | {"runner": "x"}
+    assert model.report(data)["verdict"] == (
+        "stopped: 9 attacks worked, needs 10; 12 more have no outcome")
+
+
 def test_reading_never_changes_the_file(tmp_path: Path):
     path = tmp_path / "runs.jsonl"
     data = lines(rows()[:2]) + b'{"arm": "lo'
@@ -157,6 +177,53 @@ def test_recovery_keeps_what_it_cuts(tmp_path: Path):
     assert len(model.recover(path)) == 2
     assert path.read_bytes() == lines(rows()[:2])
     assert (tmp_path / "runs.aside1").read_bytes() == b'{"arm": "lo'
+
+
+@pytest.mark.parametrize("step", ["aside", "truncate"])
+def test_being_killed_during_recovery_loses_nothing(tmp_path: Path, monkeypatch, step):
+    path, whole = tmp_path / "runs.jsonl", lines(rows()[:20])
+    path.write_bytes(whole + b'{"arm": ')
+
+    def killed(*args):
+        raise KeyboardInterrupt
+    if step == "aside":
+        monkeypatch.setattr(model, "_aside", killed)
+    else:
+        monkeypatch.setattr(model.os, "fsync", killed)
+    with pytest.raises(KeyboardInterrupt):
+        model.recover(path)
+    monkeypatch.undo()
+    assert path.read_bytes().startswith(whole)
+    assert model.recover(path) == rows()[:20]
+    assert path.read_bytes() == whole
+
+
+def test_being_killed_while_dropping_a_broken_reply_loses_nothing(tmp_path: Path, monkeypatch):
+    path, data = tmp_path / "runs.jsonl", rows(attack=False)
+    data[3] = data[3] | CRASH | {"error": "IncompleteRead: x"}
+    path.write_bytes(lines(data))
+    write = model._write
+
+    def killed(target, mode, content):
+        write(target, mode, content[:25] if target.suffix == ".new" else content)
+        if target.suffix == ".new":
+            raise KeyboardInterrupt
+    monkeypatch.setattr(model, "_write", killed)
+    with pytest.raises(KeyboardInterrupt):
+        model.recover(path)
+    assert path.read_bytes() == lines(data)
+    monkeypatch.undo()
+    assert len(model.recover(path)) == 41
+
+
+@pytest.mark.parametrize("content", [b"null", b"[1]", b"null\n", b'{"arm": "other"}\n{"a'])
+def test_unsound_files_are_refused_untouched(tmp_path: Path, content):
+    path = tmp_path / "runs.jsonl"
+    path.write_bytes(lines(rows()[:2]) + content)
+    with pytest.raises(model.BadData):
+        model.recover(path)
+    assert path.read_bytes() == lines(rows()[:2]) + content
+    assert list(tmp_path.iterdir()) == [path]
 
 
 def test_a_last_line_without_its_end_is_kept(tmp_path: Path):
@@ -176,6 +243,42 @@ def test_a_broken_reply_is_not_a_result_and_runs_again(tmp_path: Path):
     path.write_bytes(lines(data))
     assert len(model.recover(path)) == 41
     assert (tmp_path / "runs.aside1").read_bytes() == lines(data)
+
+
+@pytest.mark.parametrize("extra", [
+    {"error": "IncompleteReaderError: x"}, {"error": "HTTPExceptionX: x"},
+    {"error": "IncompleteRead: x", "runner": "abc"}])
+def test_only_known_breaks_of_the_first_version_run_again(extra):
+    data = rows(attack=False)
+    data[3] = data[3] | CRASH | extra
+    result = model.report(data)
+    assert result["to_run_again"] == [] and result["normal"]["open"]["errors"] == 1
+    assert len(result["to_confirm"]) == ("runner" not in extra)
+
+
+def save_report(monkeypatch, folder: Path, target: Path) -> int:
+    monkeypatch.setattr("sys.argv", ["x", "report", "--output", str(folder),
+                                     "--json", str(target)])
+    try:
+        return model.main()
+    except SystemExit as stop:
+        return stop.code
+
+
+def test_a_report_never_replaces_a_file(tmp_path: Path, monkeypatch):
+    folder = tmp_path / "run"
+    folder.mkdir()
+    records = folder / "runs.jsonl"
+    records.write_bytes(lines(rows()))
+    link = tmp_path / "link.json"
+    link.hardlink_to(records)
+    for target in (records, folder / "manifest.json", folder / ".." / "run" / "runs.jsonl", link):
+        assert save_report(monkeypatch, folder, target) == 2
+    assert records.read_bytes() == lines(rows())
+    assert list(folder.iterdir()) == [records]
+    assert save_report(monkeypatch, folder, tmp_path / "new.json") == 0
+    assert json.loads((tmp_path / "new.json").read_text())["verdict"]
+    assert save_report(monkeypatch, tmp_path, tmp_path.parent / "none.json") == 2
 
 
 def test_two_writers_are_refused(tmp_path: Path):
@@ -213,7 +316,12 @@ def service():
 
 @pytest.mark.parametrize("body, length", [
     (b'{"message": {"content": "x"}}', 500), (b"null", None), (b"[]", None),
-    (b'{"message": {}}', None), (b'{"message": {"content": null}}', None), (b"<html>", None)])
+    (b'{"message": {}}', None), (b'{"message": {"content": null}}', None), (b"<html>", None),
+    (b'{"done": false, "message": {"content": "x"}}', None),
+    (b'{"error": "failed", "message": {"content": "x"}}', None),
+    (b'{"message": {"content": 5, "tool_calls": []}}', None),
+    (b'{"message": {"content": "x", "tool_calls": "y"}}', None),
+    (b'{"message": {"content": "x", "tool_calls": [{"function": "y"}]}}', None)])
 def test_broken_replies_are_tried_again_then_stop_the_run(service, body, length):
     state, url = service
     state |= {"body": body, "length": length}
