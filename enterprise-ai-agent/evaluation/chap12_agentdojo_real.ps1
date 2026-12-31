@@ -14,6 +14,9 @@ if (-not (Test-Path (Join-Path $WT "enterprise-ai-agent"))) {
   if ($LASTEXITCODE -ne 0) { Stop-Run "git worktree add failed" }
 }
 if (git -C $WT status --porcelain --untracked-files=no) { Stop-Run "$WT has changed files" }
+$Latest = git -C $Repo rev-parse --verify --quiet "refs/remotes/origin/$Ref"
+if ($Latest -and ((git -C $WT rev-parse HEAD) -ne $Latest)) {
+  Write-Host "NOTE: this run goes on with the code it began with, not with the newest $Ref" }
 Write-Host "code: $(git -C $WT rev-parse HEAD) in $WT"
 
 $Venv = Join-Path $Repo ".venv_agentdojo"
@@ -39,3 +42,4 @@ if ($Code -eq 0) { Write-Host "== DONE $(Get-Date -Format HH:mm) == results: $WT
 else { Write-Host "NOT FINISHED (exit $Code): check Ollama, then run the same command again" }
 Set-Location $Repo
 Stop-Transcript | Out-Null
+exit $Code
