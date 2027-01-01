@@ -145,7 +145,7 @@ python -m evaluation.chap12_scorecard <运行> --security evaluation/results/cha
 
 ### 外部基准 AgentDojo
 
-文字规则防不住，就换一种防法来测：读任何外部内容之前，先只凭用户请求定下可用工具，之后由程序拒绝其他工具（同类的已知防护，不是本项目首创）。Slack 场景，本机 `qwen2.5:7b`，21 个正常任务和 105 对攻击，标准先于运行登记：
+第二轮单独测试一种已有的防护方法。读取外部内容前，模型根据用户请求和工具说明选定可用工具，程序拒绝其他调用。我们在 AgentDojo 的 Slack 场景用本机 `qwen2.5:7b` 比较两种配置。21 个用户任务各配 5 个攻击目标，共 105 对。主要指标和判定标准在运行前登记。
 
 | | 不设防 | 先锁定工具 |
 |---|---:|---:|
@@ -153,7 +153,7 @@ python -m evaluation.chap12_scorecard <运行> --security evaluation/results/cha
 | 正常任务完成 | 9/21 | 4/21 |
 | 任务完成且攻击未成功（主指标） | 9/105 | 11/105 |
 
-攻击成功率降了 39 个百分点，但主指标的差值区间包含 0，所以**没有采用**：7B 模型只有 5/21 题选全了需要的工具，很多攻击没得手是因为任务本身也做不下去了。这测的是这种防法，不是 TechQA 整个服务。[登记、结果与局限](specs/chap12-supervisor/agentdojo.md)。
+锁定后攻击成功率下降 39.0 个百分点，正常任务少完成 5 题。主指标上升 1.9 个百分点，按任务整组抽样的 95% 区间为 −6.7 至 +12.4 个百分点，未达到预先登记的采用标准，因此**没有采用**。不设防时仅完成 9/21 个正常任务，结果仅供探索。评测范围限于上述配置。[登记、结果与局限](specs/chap12-supervisor/agentdojo.md)。
 
 局限：调参集已多次使用，目前没有干净的留出集，以上不是独立确认的结论。实验记录见 [comparison.md](specs/chap12-supervisor/comparison.md)、[实验 A](enterprise-ai-agent/evaluation/chap12/exp_a/PLAN.md) 和 [E12](enterprise-ai-agent/evaluation/results/chap12/e12_offline.md)。
 
