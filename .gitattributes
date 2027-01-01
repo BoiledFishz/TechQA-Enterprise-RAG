@@ -48,3 +48,6 @@
 /scripts/check_course_component_counts.py -text
 /scripts/audit_project2_course_counts.py -text
 /scripts/create_project2_v034.py -text
+
+# The AgentDojo run records are kept as the Windows machine wrote them.
+/enterprise-ai-agent/evaluation/results/chap12/agentdojo_model_run1/* -text

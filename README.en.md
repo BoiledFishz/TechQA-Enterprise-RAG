@@ -83,6 +83,29 @@ Then `POST /v1/chap12/analyze` with `Authorization: Bearer demo` and a body such
 
 The tuning split has been used many times and no clean held-out set is left, so none of this is independently confirmed.
 
+### Checks around the service
+
+All of these run from `enterprise-ai-agent`. The standards were written down before the results.
+
+- **Release gate** (`evaluation.chap12_release_gate`) compares two runs question by question and decides whether a change may ship. Replayed on past runs, its 25 comparisons agree with the decisions made at the time. With 150 questions, a change that truly gains 5 answers passes only about half the time, so "not adopted" does not mean "no effect".
+- **Fault drill** (`evaluation.chap12_fault_drill`) causes 33 faults against a fake Ollama: crashes, hangs, malformed output, locked databases, damaged indexes, dropped clients. Of the 29 registered first, 10 failed; after fixes and a stricter judge from an independent review, all 33 pass. It tests the program and does not show that the real Ollama fails in these ways.
+- **Trace viewer** (`evaluation.chap12_trace_viewer`) builds a page from archived runs that shows, per question, where the labelled document was lost and what the model chose.
+- **Autonomous loop**: a second mode in which the model picks the tools. It was slower and answered fewer questions correctly in the trial, so the program-dispatched mode stays the default.
+
+### Security
+
+Input, document and output checks, plus a comparison of the index with its recorded digest at start-up. In 52 held-out cases written by a second AI reviewer without seeing the rules (a stand-in model that obeys every instruction), text planted in 10 of 12 poisoned documents still reached the response with the text rules alone, and none once the start-up comparison is counted. The text rules are therefore an aid, not the boundary. Wrong content that was already approved is not detected.
+
+The external benchmark [AgentDojo](https://agentdojo.spylab.ai) (v1.2.2) agrees: the text rules recognise 1 of its 11 public attacks, with no false alarm on 339 normal tool results. A second, pre-registered trial tested a known kind of defence on its Slack tasks with a local `qwen2.5:7b`: fix the allowed tools from the user's request before anything is read.
+
+| | No defence | Tools fixed first |
+|---|---:|---:|
+| Attacks that worked | 52/105 | 11/105 |
+| Normal tasks done | 9/21 | 4/21 |
+| Task done and attack failed (primary) | 9/105 | 11/105 |
+
+Attacks fell by 39 points, but the primary measure did not improve (95% CI −6.7 to +12.4 points), so it was **not adopted**: the 7B model listed every needed tool for only 5 of 21 tasks. This measures that defence, not the TechQA service. Details, in Chinese: [agentdojo.md](specs/chap12-supervisor/agentdojo.md).
+
 ---
 
 ## Notes on the numbers
